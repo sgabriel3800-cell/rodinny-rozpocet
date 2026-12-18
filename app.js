@@ -83,14 +83,16 @@ function rerr(e) {
 function calc() {
   const vk = viewP().key;
   const g = { prijem: 0, nutne: 0, predplatne: 0, uvery: 0, rocne: 0 };
-  let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0;
+  let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0, yearPaid = 0;
   for (const [id, it] of items) {
     const a = amountFor(it, vk), k = grpOf(it); g[k] += a;
-    if (k !== 'prijem' && k !== 'rocne') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
+    if (k === 'rocne') { if (paid.has(id)) yearPaid += a; }
+    else if (k !== 'prijem') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
   }
   for (const t of tx.values()) { if (t.type === 'in') tin += num(t.amount); else tout += num(t.amount); }
-  const reserve = S.reserve ? g.rocne / 12 : 0, inc = g.prijem + tin;
-  return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, reserve, inc, left: inc - fixed - reserve - tout };
+  // A yearly payment ticked in this period is paid from this period's income in full, in place of its monthly reserve share.
+  const reserve = S.reserve ? (g.rocne - yearPaid) / 12 : 0, inc = g.prijem + tin;
+  return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, yearPaid, reserve, inc, left: inc - fixed - yearPaid - reserve - tout };
 }
 
 /* ---------- rendering ---------- */
@@ -126,8 +128,9 @@ function renderEq(c) {
     { l: 'Nutné výdavky', v: c.g.nutne, c: 'var(--red)', s: '−' },
     { l: 'Predplatné', v: c.g.predplatne, c: 'var(--amber)', s: '−' },
     { l: 'Úvery a splátky', v: c.g.uvery, c: 'var(--green)', s: '−' },
+    { l: 'Ročné platby zaplatené teraz', v: c.yearPaid, c: 'var(--grey)', s: '−' },
     { l: 'Odložiť na ročné platby', v: c.reserve, c: 'var(--grey)', s: '−' },
-    { l: 'Bežné výdavky', v: c.tout, c: 'var(--ink)', s: '−' }].filter((r, i) => i === 0 || i === 5 || r.v > 0);
+    { l: 'Bežné výdavky', v: c.tout, c: 'var(--ink)', s: '−', all: 1 }].filter((r, i) => i === 0 || r.all || r.v > 0);
   $('#eq').innerHTML = rows.map(r => `<li><i class="dot" style="background:${r.c}"></i><span>${r.l}</span><b>${r.s} ${eur(r.v)}</b></li>`).join('')
     + `<li class="tot"><i class="dot" style="border:3px solid var(--blue)"></i><span>Zostáva</span><b>${eur(c.left)}</b></li>`;
   const out = rows.slice(1), tot = Math.max(c.inc, out.reduce((a, r) => a + r.v, 0)) || 1;
@@ -158,17 +161,18 @@ function renderTx() {
 function renderPlatby(c) {
   const P = viewP();
   $('#pper').textContent = 'Obdobie ' + plabel(P);
-  $('#pbar').style.width = (c.fixed ? c.paidSum / c.fixed * 100 : 0).toFixed(1) + '%';
-  $('#ptxt').innerHTML = `Zaplatené <b>${eur(c.paidSum)}</b> z ${eur(c.fixed)}`;
+  const pSum = c.paidSum + c.yearPaid, pAll = c.fixed + c.yearPaid;
+  $('#pbar').style.width = (pAll ? pSum / pAll * 100 : 0).toFixed(1) + '%';
+  $('#ptxt').innerHTML = `Zaplatené <b>${eur(pSum)}</b> z ${eur(pAll)}`;
   const months = new Set([P.start.getMonth(), new Date(P.end.getFullYear(), P.end.getMonth(), P.end.getDate() - 1).getMonth()]);
   const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
   $('#groups').innerHTML = GR.map(g => {
     const rows = list.filter(([, it]) => grpOf(it) === g.id);
-    const sum = rows.reduce((a, [, it]) => a + amountFor(it, P.key), 0), chk = g.id !== 'prijem' && g.id !== 'rocne';
+    const sum = rows.reduce((a, [, it]) => a + amountFor(it, P.key), 0), chk = g.id !== 'prijem';
     const li = rows.map(([id, it]) => {
       const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
       const sub = g.id === 'rocne'
-        ? (m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
+        ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : p ? 'zaplatené' : 'mesačne';
       const nx = nextOf(it), chg = nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '';
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
@@ -177,7 +181,9 @@ function renderPlatby(c) {
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
       return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
     }).join('');
-    const foot = g.id === 'rocne' && sum > 0 ? `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}</p>` : '';
+    const foot = g.id !== 'rocne' || !(sum > 0) ? ''
+      : c.yearPaid > 0 ? `<p class="mute small note">Zaplatené v tomto období ${eur(c.yearPaid)} – celé odrátané z tohto mesiaca.${S.reserve && c.reserve > 0 ? ` Na ostatné ročné platby odložiť ${eur(c.reserve)} mesačne.` : ''}</p>`
+      : `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}. Keď ročnú platbu zaplatíš, odškrtni ju – odráta sa z toho mesiaca.</p>`;
     return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
   }).join('');
 }

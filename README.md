@@ -39,6 +39,8 @@ Obdobie trvá od dňa výplaty do dňa pred ďalšou výplatou (deň sa nastavuj
 
 **Zostáva = príjmy + príjmy navyše − pravidelné platby − 1/12 ročných platieb (dá sa vypnúť) − bežné výdavky v období.**
 
+Ročnú platbu odškrtnutú v období appka odráta z toho obdobia celú, namiesto jej 1/12.
+
 Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 
 ## Štruktúra dát (Firestore)
@@ -48,4 +50,4 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 | `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia |
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
-| `periods/{RRRR-MM}/paid/{itemId}` | pravidelná platba odškrtnutá v období |
+| `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
