@@ -99,9 +99,23 @@
       </form>
 
       <section class="blk" id="cashsec">
-        <div class="h2row"><h2>Hotovosť</h2><button type="button" class="ghost" id="bcash">Upraviť</button></div>
-        <p class="cashrow"><b id="cashv">…</b><span>v peňaženke</span></p>
-        <p class="mute small" id="cashs"></p>
+        <h2>Hotovosť a úspory</h2>
+        <div class="pk">
+          <div class="pkh"><span>Peňaženka</span><button type="button" class="ic" id="bpk0" aria-label="Opraviť sumu v peňaženke"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
+          <b class="pkv" id="pk0">…</b>
+          <p class="mute small" id="cashs"></p>
+        </div>
+        <div class="pk">
+          <div class="pkh"><span>Odložená hotovosť</span><button type="button" class="ic" id="bpk1" aria-label="Opraviť odloženú sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
+          <b class="pkv" id="pk1">…</b>
+          <div class="pkb"><button type="button" class="sec" id="mv-stash" data-move="stash">+ Odložiť</button><button type="button" class="sec" id="mv-unstash" data-move="unstash">− Zobrať</button></div>
+        </div>
+        <div class="pk">
+          <div class="pkh"><span>Sporenie</span><button type="button" class="ic" id="bpk2" aria-label="Opraviť sumu sporenia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
+          <b class="pkv" id="pk2">…</b>
+          <div class="pkb"><button type="button" class="sec" id="mv-save" data-move="save">+ Vložiť</button><button type="button" class="sec" id="mv-unsave" data-move="unsave">− Vybrať</button></div>
+        </div>
+        <p class="mute small" id="pksum"></p>
       </section>
 
       <section class="blk">
@@ -224,12 +238,28 @@
 <dialog id="cdlg" aria-labelledby="ctitle">
   <form id="cform" autocomplete="off">
     <h2 id="ctitle">Hotovosť v peňaženke</h2>
-    <p class="mute">Zadaj, koľko máte teraz v hotovosti. Ďalej ju appka upravuje sama: výber z bankomatu ju zvýši, výdavok „v hotovosti“ zníži.</p>
+    <p class="mute" id="chelp"></p>
     <label class="field">Suma (€)<input class="in" id="camt" inputmode="decimal" required></label>
     <label class="sw cnt" id="cdiffw" hidden><input type="checkbox" id="cdiff" checked><span>Zapísať rozdiel <b id="cdiffv"></b> ako výdavok<small>Peniaze minuté v hotovosti, ktoré nikto nezapísal. Odrátajú sa z toho, čo zostáva.</small></span></label>
     <div class="drow">
       <button type="button" class="sec" id="ccancel">Zrušiť</button>
       <button class="pri">Uložiť</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="mdlg" aria-labelledby="mtitle">
+  <form id="mform" autocomplete="off">
+    <h2 id="mtitle"></h2>
+    <p class="mute" id="mhelp"></p>
+    <label class="field">Suma (€)<input class="in" id="mamt" inputmode="decimal" required></label>
+    <label class="field">Poznámka<input class="in" id="mnote" maxlength="120" placeholder="nepovinné"></label>
+    <label class="field">Dátum<input class="in" id="mdate" type="date" required></label>
+    <div class="drow">
+      <button type="button" class="danger" id="mdel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Zmazať zápis</button>
+      <span class="sp"></span>
+      <button type="button" class="sec" id="mcancel">Zrušiť</button>
+      <button class="pri" id="msave">Uložiť</button>
     </div>
   </form>
 </dialog>
