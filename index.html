@@ -70,11 +70,13 @@
       <p id="ro" class="ro" hidden>Tento účet nemá prístup k zápisu.</p>
       <form id="add" autocomplete="off">
         <fieldset id="addfs">
-          <div class="seg" role="radiogroup" aria-label="Typ zápisu">
+          <div class="seg seg3" role="radiogroup" aria-label="Typ zápisu">
             <input type="radio" name="typ" id="tOut" value="out" checked><label for="tOut">Výdavok</label>
-            <input type="radio" name="typ" id="tIn" value="in"><label for="tIn">Príjem navyše</label>
+            <input type="radio" name="typ" id="tIn" value="in"><label for="tIn">Príjem</label>
+            <input type="radio" name="typ" id="tAtm" value="atm"><label for="tAtm">Výber</label>
           </div>
           <label class="amt"><input id="amt" inputmode="decimal" placeholder="0,00" aria-label="Suma v eurách" enterkeyhint="done"><span>€</span></label>
+          <label class="sw" id="cashw"><input type="checkbox" id="cash"><span id="cashl">Platené v hotovosti</span></label>
           <div class="chips" id="catw" role="radiogroup" aria-label="Kategória">
             <input type="radio" name="cat" id="c0" value="Potraviny" checked><label for="c0">Potraviny</label>
             <input type="radio" name="cat" id="c1" value="Domácnosť"><label for="c1">Domácnosť</label>
@@ -95,6 +97,12 @@
           <button class="pri" id="addbtn">Zapísať výdavok</button>
         </fieldset>
       </form>
+
+      <section class="blk" id="cashsec">
+        <div class="h2row"><h2>Hotovosť</h2><button type="button" class="ghost" id="bcash">Upraviť</button></div>
+        <p class="cashrow"><b id="cashv">…</b><span>v peňaženke</span></p>
+        <p class="mute small" id="cashs"></p>
+      </section>
 
       <section class="blk">
         <h2>Rozpočet obdobia</h2>
@@ -194,11 +202,13 @@
 <dialog id="tdlg" aria-labelledby="ttitle">
   <form id="tform" autocomplete="off">
     <h2 id="ttitle">Upraviť zápis</h2>
-    <div class="seg" role="radiogroup" aria-label="Typ zápisu">
+    <div class="seg seg3" role="radiogroup" aria-label="Typ zápisu">
       <input type="radio" name="ttyp" id="etOut" value="out"><label for="etOut">Výdavok</label>
-      <input type="radio" name="ttyp" id="etIn" value="in"><label for="etIn">Príjem navyše</label>
+      <input type="radio" name="ttyp" id="etIn" value="in"><label for="etIn">Príjem</label>
+      <input type="radio" name="ttyp" id="etAtm" value="atm"><label for="etAtm">Výber</label>
     </div>
     <label class="field">Suma (€)<input class="in" id="tamt" inputmode="decimal" required></label>
+    <label class="sw" id="tcashw"><input type="checkbox" id="tcash"><span id="tcashl">Platené v hotovosti</span></label>
     <label class="field" id="tcatw">Kategória<select class="in" id="tcat"></select></label>
     <label class="field">Poznámka<input class="in" id="tnote" maxlength="120" placeholder="nepovinné"></label>
     <label class="field">Dátum<input class="in" id="tdate" type="date" required></label>
@@ -207,6 +217,19 @@
       <span class="sp"></span>
       <button type="button" class="sec" id="tcancel">Zrušiť</button>
       <button class="pri" id="tsave">Uložiť</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cdlg" aria-labelledby="ctitle">
+  <form id="cform" autocomplete="off">
+    <h2 id="ctitle">Hotovosť v peňaženke</h2>
+    <p class="mute">Zadaj, koľko máte teraz v hotovosti. Ďalej ju appka upravuje sama: výber z bankomatu ju zvýši, výdavok „v hotovosti“ zníži.</p>
+    <label class="field">Suma (€)<input class="in" id="camt" inputmode="decimal" required></label>
+    <label class="sw cnt" id="cdiffw" hidden><input type="checkbox" id="cdiff" checked><span>Zapísať rozdiel <b id="cdiffv"></b> ako výdavok<small>Peniaze minuté v hotovosti, ktoré nikto nezapísal. Odrátajú sa z toho, čo zostáva.</small></span></label>
+    <div class="drow">
+      <button type="button" class="sec" id="ccancel">Zrušiť</button>
+      <button class="pri">Uložiť</button>
     </div>
   </form>
 </dialog>

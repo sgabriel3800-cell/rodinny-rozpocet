@@ -1,9 +1,9 @@
-// Thin data layer over Firebase: login and a small document API (doc / collection / onSnapshot / set / delete).
+// Thin data layer over Firebase: login and a small document API (doc / collection / onSnapshot / set / delete / bump).
 import {
   initializeApp, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, sendPasswordResetEmail,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
-  doc, collection, setDoc, deleteDoc, onSnapshot, writeBatch
+  doc, collection, setDoc, deleteDoc, onSnapshot, writeBatch, increment
 } from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -30,6 +30,8 @@ function docRef(path) {
     id: r.id, path,
     set: data => setDoc(r, data),
     delete: () => deleteDoc(r),
+    // Adds n to a number field on the server, so two phones changing it at once both count.
+    bump: (field, n, extra) => setDoc(r, { ...extra, [field]: increment(n) }, { merge: true }),
     onSnapshot: (next, error) => onSnapshot(r, opts, s => next(snap(s)), error),
     collection: sub => colRef(path + '/' + sub),
   };

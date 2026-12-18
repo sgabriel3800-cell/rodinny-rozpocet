@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 10;
+const BUILD = 11;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,6 +35,14 @@ const IC = {
 };
 
 let me = null, canWrite = true, noAccess = false;
+// Cash in the wallet (cash/main, in cents). Withdrawals (type 'atm') add to it, entries paid in cash (pay 'cash') take from it.
+let cash = 0, cashLoaded = false;
+const ATM = 'Výber z bankomatu';
+const eff = t => { const a = num(t.amount); return t.type === 'atm' ? a : t.pay === 'cash' ? (t.type === 'in' ? a : -a) : 0; };
+function cashAdd(n) {
+  const c = Math.round(num(n) * 100); if (!c) return;
+  db.doc('cash/main').bump('cents', c, { by: myName(), at: Date.now() }).catch(werr);
+}
 let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false;
 let items = new Map(), tx = new Map(), paid = new Map(), skip = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, unSkip = null, subs = [], timer = 0;
 // A monthly payment (not income, not yearly) can be switched off for one period: periods/{key}/skip/{itemId}.
@@ -88,7 +96,7 @@ function rerr(e) {
 function calc() {
   const vk = viewP().key;
   const g = { prijem: 0, nutne: 0, predplatne: 0, uvery: 0, rocne: 0 };
-  let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0, yearPaid = 0;
+  let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0, yearPaid = 0, atm = 0, cashOut = 0;
   for (const [id, it] of items) {
     const a = amountFor(it, vk), k = grpOf(it);
     if (monthly(k) && skip.has(id)) continue;
@@ -96,10 +104,14 @@ function calc() {
     if (k === 'rocne') { if (paid.has(id)) yearPaid += a; }
     else if (k !== 'prijem') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
   }
-  for (const t of tx.values()) { if (t.type === 'in') tin += num(t.amount); else tout += num(t.amount); }
+  // A withdrawal only moves money from the account to the wallet: it is not spending.
+  for (const t of tx.values()) {
+    const a = num(t.amount);
+    if (t.type === 'in') tin += a; else if (t.type === 'atm') atm += a; else { tout += a; if (t.pay === 'cash') cashOut += a; }
+  }
   // A yearly payment ticked in this period is paid from this period's income in full, in place of its monthly reserve share.
   const reserve = S.reserve ? (g.rocne - yearPaid) / 12 : 0, inc = g.prijem + tin;
-  return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, yearPaid, reserve, inc, left: inc - fixed - yearPaid - reserve - tout };
+  return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, yearPaid, atm, cashOut, reserve, inc, left: inc - fixed - yearPaid - reserve - tout };
 }
 
 /* ---------- rendering ---------- */
@@ -144,9 +156,20 @@ function renderEq(c) {
   $('#sbar').innerHTML = out.map(r => `<i style="width:${(r.v / tot * 100).toFixed(2)}%;background:${r.c}"></i>`).join('');
 }
 
+function renderCash(c) {
+  $('#cashsec').hidden = off !== 0;
+  $('#cashv').textContent = cashLoaded ? eur(cash) : '…';
+  $('#cashv').classList.toggle('neg', cash < 0);
+  $('#bcash').hidden = !canWrite;
+  const s = [];
+  if (c.atm > 0) s.push(`Výbery z bankomatu v tomto období ${eur(c.atm)}`);
+  if (c.cashOut > 0) s.push(`minuté v hotovosti ${eur(c.cashOut)}`);
+  $('#cashs').textContent = s.length ? s.join(' · ') : 'Výber z bankomatu hotovosť zvýši, výdavok „v hotovosti“ ju zníži.';
+}
+
 function renderCats() {
   const m = new Map();
-  for (const t of tx.values()) if (t.type !== 'in') { const k = String(t.cat || 'Iné'); m.set(k, (m.get(k) || 0) + num(t.amount)); }
+  for (const t of tx.values()) if (t.type !== 'in' && t.type !== 'atm') { const k = String(t.cat || 'Iné'); m.set(k, (m.get(k) || 0) + num(t.amount)); }
   const a = [...m].sort((x, y) => y[1] - x[1]), mx = a.length ? a[0][1] || 1 : 1;
   $('#catsec').hidden = !a.length;
   $('#cats').innerHTML = a.map(([k, v]) => `<div class="cb"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.max(1, v / mx * 100).toFixed(1)}%"></i></span><b>${eur(v)}</b></div>`).join('');
@@ -156,13 +179,14 @@ const txSorted = () => [...tx].sort((x, y) => String(y[1].date).localeCompare(St
 function renderTx() {
   const a = txSorted();
   $('#txl').innerHTML = a.length ? a.map(([id, t]) => {
-    const d = pYmd(t.date), inc = t.type === 'in';
-    const title = inc ? (t.note || 'Príjem') : (t.cat || 'Iné');
+    const d = pYmd(t.date), inc = t.type === 'in', atm = t.type === 'atm';
+    const title = inc ? (t.note || 'Príjem') : atm ? ATM : (t.cat || 'Iné');
     const meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
     if (!inc && t.note) meta.push(t.note);
+    if (atm) meta.push('do hotovosti'); else if (t.pay === 'cash') meta.push('v hotovosti');
     if (t.by) meta.push(t.by);
     const e = esc(id);
-    return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : ''}">${inc ? '+' : '−'} ${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" id="te-${e}" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button><button class="ic" id="d-${e}" data-del="${e}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button></span>` : ''}</li>`;
+    return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : atm ? ' atm' : ''}">${inc ? '+ ' : atm ? '' : '− '}${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" id="te-${e}" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button><button class="ic" id="d-${e}" data-del="${e}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button></span>` : ''}</li>`;
   }).join('') : `<li class="empty">${txLoaded ? 'V tomto období zatiaľ nič. Prvý výdavok zapíšeš hore.' : 'Načítavam…'}</li>`;
 }
 
@@ -211,7 +235,7 @@ function render() {
   if (!me) return;
   const a = document.activeElement && document.activeElement.id;
   const c = calc();
-  renderHero(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet();
+  renderHero(c); renderCash(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet();
   $('#addfs').disabled = !canWrite;
   $('#ro').hidden = canWrite;
   if (a && (!document.activeElement || document.activeElement.id !== a)) { const el = document.getElementById(a); if (el) el.focus({ preventScroll: true }); }
@@ -231,7 +255,7 @@ function subPeriod() {
 function stopData() {
   for (const u of subs) u(); subs = [];
   if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip(); unTx = unPaid = unSkip = null;
-  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map();
+  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); cash = 0; cashLoaded = false;
   itemsLoaded = itemsServer = setLoaded = txLoaded = false; noAccess = false; canWrite = true;
   clearTimeout(timer); banner('');
 }
@@ -254,6 +278,11 @@ function startData() {
     if (!s.metadata.fromCache || s.exists) setLoaded = true;
     render();
   }, rerr));
+  subs.push(db.doc('cash/main').onSnapshot(s => {
+    cash = s.exists ? num(s.data().cents) / 100 : 0;
+    if (!s.metadata.fromCache || s.exists) cashLoaded = true;
+    render();
+  }, rerr));
   subPeriod();
 }
 
@@ -272,21 +301,29 @@ function route() {
 function show(screen) { for (const s of ['boot', 'setup', 'login', 'app']) $('#s-' + s).hidden = s !== screen; }
 
 /* ---------- add entry ---------- */
-function syncType() { const inc = $('#tIn').checked; $('#catw').hidden = inc; $('#addbtn').textContent = inc ? 'Zapísať príjem' : 'Zapísať výdavok'; }
+const typeOf = (i, a) => $(i).checked ? 'in' : $(a).checked ? 'atm' : 'out';
+function syncType() {
+  const ty = typeOf('#tIn', '#tAtm');
+  $('#catw').hidden = ty !== 'out'; $('#cashw').hidden = ty === 'atm';
+  $('#cashl').textContent = ty === 'in' ? 'Prijaté v hotovosti' : 'Platené v hotovosti';
+  $('#addbtn').textContent = ty === 'in' ? 'Zapísať príjem' : ty === 'atm' ? 'Zapísať výber z bankomatu' : 'Zapísať výdavok';
+}
 for (const r of document.querySelectorAll('input[name=typ]')) r.addEventListener('change', syncType);
 $('#add').addEventListener('submit', e => {
   e.preventDefault();
   if (!me || !canWrite) return;
   const amount = parseAmt($('#amt').value);
   if (!(amount > 0)) { toast('Zadaj sumu'); $('#amt').focus(); return; }
-  const type = $('#tIn').checked ? 'in' : 'out';
+  const type = typeOf('#tIn', '#tAtm');
   const ck = document.querySelector('input[name=cat]:checked');
   const date = $('#date').value || ymd(today0());
   const P = periodOf(pYmd(date), S.payday);
-  const data = { amount, type, cat: type === 'in' ? 'Príjem' : (ck ? ck.value : 'Iné'), note: $('#note').value.trim().slice(0, 120), date, by: myName(), at: Date.now() };
+  const data = { amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : (ck ? ck.value : 'Iné'), note: $('#note').value.trim().slice(0, 120), date, by: myName(), at: Date.now() };
+  if (type !== 'atm' && $('#cash').checked) data.pay = 'cash';
   // Not awaited: offline, Firestore keeps the write and sends it later; the list updates at once.
   db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
-  $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0());
+  cashAdd(eff(data));
+  $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0()); $('#cash').checked = false;
   if (document.activeElement) document.activeElement.blur();
   toast(P.key === curKey ? `Zapísané: ${eur(amount)}` : `Zapísané do obdobia ${plabel(P)}`);
 });
@@ -312,7 +349,7 @@ $('#now').onclick = () => { off = 0; subPeriod(); render(); };
 
 $('#copy').onclick = async () => {
   const rows = [['Dátum', 'Typ', 'Kategória', 'Poznámka', 'Suma']].concat(txSorted().map(([, t]) =>
-    [t.date, t.type === 'in' ? 'príjem' : 'výdavok', t.cat || '', String(t.note || '').replace(/[;\t\r\n]+/g, ' '), String(num(t.amount)).replace('.', ',')]));
+    [t.date, (t.type === 'in' ? 'príjem' : t.type === 'atm' ? 'výber z bankomatu' : 'výdavok') + (t.pay === 'cash' ? ' (hotovosť)' : ''), t.cat || '', String(t.note || '').replace(/[;\t\r\n]+/g, ' '), String(num(t.amount)).replace('.', ',')]));
   try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); toast('Skopírované – vlož do tabuľky'); }
   catch { toast('Kopírovanie sa nepodarilo'); }
 };
@@ -368,8 +405,11 @@ function parseImport(o) {
   for (const [i, t] of (hasTx ? o.tx : []).entries()) {
     if (!t || typeof t !== 'object' || !ID.test(t.id) || !YMD.test(t.date)) return null;
     const amount = parseAmt(t.amount); if (!(amount > 0)) return null;
-    const type = t.type === 'in' ? 'in' : 'out', P = periodOf(pYmd(t.date), S.payday);
-    out.push([`periods/${P.key}/tx/${t.id}`, { amount, type, cat: type === 'in' ? 'Príjem' : String(t.cat || 'Iné').slice(0, 30), note: String(t.note || '').trim().slice(0, 120), date: t.date, by: myName(), at: now + i }]);
+    // Imported entries do not change the cash in the wallet (a repeated import would count it twice).
+    const type = t.type === 'in' || t.type === 'atm' ? t.type : 'out', P = periodOf(pYmd(t.date), S.payday);
+    const d = { amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : String(t.cat || 'Iné').slice(0, 30), note: String(t.note || '').trim().slice(0, 120), date: t.date, by: myName(), at: now + i };
+    if (type !== 'atm' && t.pay === 'cash') d.pay = 'cash';
+    out.push([`periods/${P.key}/tx/${t.id}`, d]);
   }
   return out.length ? out : null;
 }
@@ -454,18 +494,23 @@ $('#dform').addEventListener('submit', e => {
 function delTx(key, id) {
   const t = key === curKey ? tx.get(id) : null; if (!t) return;
   const ref = db.doc(`periods/${key}/tx/${id}`), data = { ...t };
-  ref.delete().catch(werr);
-  toast('Zápis zmazaný', 'Späť', () => ref.set(data).catch(werr));
+  ref.delete().catch(werr); cashAdd(-eff(data));
+  toast('Zápis zmazaný', 'Späť', () => { ref.set(data).catch(werr); cashAdd(eff(data)); });
 }
 const CATS = [...document.querySelectorAll('input[name=cat]')].map(r => r.value);
 let txEdit = null;
-function syncTxType() { $('#tcatw').hidden = $('#etIn').checked; }
+function syncTxType() {
+  const ty = typeOf('#etIn', '#etAtm');
+  $('#tcatw').hidden = ty !== 'out'; $('#tcashw').hidden = ty === 'atm';
+  $('#tcashl').textContent = ty === 'in' ? 'Prijaté v hotovosti' : 'Platené v hotovosti';
+}
 for (const r of document.querySelectorAll('input[name=ttyp]')) r.addEventListener('change', syncTxType);
 function openTx(id) {
   const t = tx.get(id); if (!t || !canWrite) return;
   txEdit = { id, key: curKey, data: { ...t } };
-  const inc = t.type === 'in', cat = String(t.cat || 'Iné');
-  $(inc ? '#etIn' : '#etOut').checked = true;
+  const inc = t.type === 'in' || t.type === 'atm', cat = String(t.cat || 'Iné');
+  $(t.type === 'in' ? '#etIn' : t.type === 'atm' ? '#etAtm' : '#etOut').checked = true;
+  $('#tcash').checked = t.pay === 'cash';
   $('#tamt').value = String(num(t.amount)).replace('.', ',');
   $('#tcat').innerHTML = (CATS.includes(cat) || inc ? CATS : CATS.concat(cat)).map(c => `<option>${esc(c)}</option>`).join('');
   $('#tcat').value = inc ? 'Iné' : cat;
@@ -482,14 +527,42 @@ $('#tform').addEventListener('submit', e => {
   if (!(amount > 0)) { toast('Zadaj sumu'); $('#tamt').focus(); return; }
   const date = $('#tdate').value;
   if (!YMD.test(date)) { toast('Zadaj dátum'); $('#tdate').focus(); return; }
-  const type = $('#etIn').checked ? 'in' : 'out';
-  const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
+  const type = typeOf('#etIn', '#etAtm');
+  const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
+  if (type !== 'atm' && $('#tcash').checked) data.pay = 'cash'; else delete data.pay;
+  cashAdd(eff(data) - eff(txEdit.data));
   const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday);
   $('#tdlg').close();
   // Not awaited, as when adding: works offline too. A new date in another period moves the entry there.
   db.doc(`periods/${P.key}/tx/${id}`).set(data).catch(werr);
   if (P.key !== key) { db.doc(`periods/${key}/tx/${id}`).delete().catch(werr); toast(`Presunuté do obdobia ${plabel(P)}`); }
   else toast('Zápis upravený');
+});
+
+/* ---------- cash in the wallet ---------- */
+const cashDiff = () => { const v = parseAmt($('#camt').value); return v >= 0 ? Math.round((cash - v) * 100) / 100 : 0; };
+function syncCashDiff() { const d = cashDiff(); $('#cdiffw').hidden = !(d > 0); $('#cdiffv').textContent = eur(d); }
+$('#bcash').onclick = () => {
+  if (!canWrite) return;
+  $('#camt').value = (Math.round(cash * 100) / 100).toFixed(2).replace('.', ',');
+  $('#cdiff').checked = true; syncCashDiff(); $('#cdlg').showModal();
+};
+$('#camt').addEventListener('input', syncCashDiff);
+$('#ccancel').onclick = () => $('#cdlg').close();
+$('#cform').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!me || !canWrite) return;
+  const v = parseAmt($('#camt').value);
+  if (!(v >= 0)) { toast('Zadaj sumu'); $('#camt').focus(); return; }
+  const d = cashDiff();
+  $('#cdlg').close();
+  db.doc('cash/main').set({ cents: Math.round(v * 100), by: myName(), at: Date.now() }).catch(werr);
+  if (d > 0 && $('#cdiff').checked) {
+    // The wallet is already set above, so this entry must not move it again.
+    const date = ymd(today0()), P = periodOf(today0(), S.payday);
+    db.doc('periods/' + P.key).collection('tx').doc().set({ amount: d, type: 'out', pay: 'cash', cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() }).catch(werr);
+    toast(`Hotovosť ${eur(v)} · zapísaný výdavok ${eur(d)}`);
+  } else toast(`Hotovosť: ${eur(v)}`);
 });
 
 /* ---------- login ---------- */
@@ -534,7 +607,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // A new version took over: load it now, unless something is being typed.
   sw.addEventListener('controllerchange', () => {
     if (!hadCtl || reloading) return;
-    const a = document.activeElement, busy = $('#dlg').open || $('#tdlg').open || $('#amt').value || $('#imp').value || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    const a = document.activeElement, busy = $('#dlg').open || $('#tdlg').open || $('#cdlg').open || $('#amt').value || $('#imp').value || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
     if (busy) toast('Je pripravená nová verzia appky', 'Načítať', () => location.reload());
     else { reloading = true; location.reload(); }
   });

@@ -52,3 +52,4 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
 | `periods/{RRRR-MM}/skip/{itemId}` | mesačná platba vypnutá v období (neráta sa) |
+| `cash/main` | `cents` – hotovosť v peňaženke v centoch; výber z bankomatu (`type: atm`) ju zvýši, zápis s `pay: cash` zníži |
