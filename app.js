@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 9;
+const BUILD = 10;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +36,9 @@ const IC = {
 
 let me = null, canWrite = true, noAccess = false;
 let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false;
-let items = new Map(), tx = new Map(), paid = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, subs = [], timer = 0;
+let items = new Map(), tx = new Map(), paid = new Map(), skip = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, unSkip = null, subs = [], timer = 0;
+// A monthly payment (not income, not yearly) can be switched off for one period: periods/{key}/skip/{itemId}.
+const monthly = k => k !== 'prijem' && k !== 'rocne';
 
 /* ---------- periods ---------- */
 function periodOf(d, p) {
@@ -88,7 +90,9 @@ function calc() {
   const g = { prijem: 0, nutne: 0, predplatne: 0, uvery: 0, rocne: 0 };
   let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0, yearPaid = 0;
   for (const [id, it] of items) {
-    const a = amountFor(it, vk), k = grpOf(it); g[k] += a;
+    const a = amountFor(it, vk), k = grpOf(it);
+    if (monthly(k) && skip.has(id)) continue;
+    g[k] += a;
     if (k === 'rocne') { if (paid.has(id)) yearPaid += a; }
     else if (k !== 'prijem') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
   }
@@ -172,18 +176,19 @@ function renderPlatby(c) {
   const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
   $('#groups').innerHTML = GR.map(g => {
     const rows = list.filter(([, it]) => grpOf(it) === g.id);
-    const sum = rows.reduce((a, [, it]) => a + amountFor(it, P.key), 0), chk = g.id !== 'prijem';
+    const mon = monthly(g.id), sum = rows.reduce((a, [id, it]) => a + (mon && skip.has(id) ? 0 : amountFor(it, P.key)), 0);
     const li = rows.map(([id, it]) => {
+      const sk = mon && skip.has(id), chk = g.id !== 'prijem' && !sk;
       const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
       const sub = g.id === 'rocne'
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
-        : p ? 'zaplatené' : 'mesačne';
+        : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
       const nx = nextOf(it), chg = nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '';
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
       const main = chk
         ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
-      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
+      return `<li${p ? ' class="paid"' : sk ? ' class="skip"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
     }).join('');
     const foot = g.id !== 'rocne' || !(sum > 0) ? ''
       : c.yearPaid > 0 ? `<p class="mute small note">Zaplatené v tomto období ${eur(c.yearPaid)} – celé odrátané z tohto mesiaca.${S.reserve && c.reserve > 0 ? ` Na ostatné ročné platby odložiť ${eur(c.reserve)} mesačne.` : ''}</p>`
@@ -216,16 +221,17 @@ function render() {
 function subPeriod() {
   if (!me) return;
   const k = viewP().key; if (k === curKey) return;
-  if (unTx) unTx(); if (unPaid) unPaid();
-  curKey = k; tx = new Map(); paid = new Map(); txLoaded = false;
+  if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip();
+  curKey = k; tx = new Map(); paid = new Map(); skip = new Map(); txLoaded = false;
   const base = db.doc('periods/' + k);
   unTx = base.collection('tx').onSnapshot(s => { tx = new Map(s.docs.map(d => [d.id, d.data()])); txLoaded = true; render(); }, rerr);
   unPaid = base.collection('paid').onSnapshot(s => { paid = new Map(s.docs.map(d => [d.id, d.data()])); render(); }, rerr);
+  unSkip = base.collection('skip').onSnapshot(s => { skip = new Map(s.docs.map(d => [d.id, d.data()])); render(); }, rerr);
 }
 function stopData() {
   for (const u of subs) u(); subs = [];
-  if (unTx) unTx(); if (unPaid) unPaid(); unTx = unPaid = null;
-  curKey = ''; items = new Map(); tx = new Map(); paid = new Map();
+  if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip(); unTx = unPaid = unSkip = null;
+  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map();
   itemsLoaded = itemsServer = setLoaded = txLoaded = false; noAccess = false; canWrite = true;
   clearTimeout(timer); banner('');
 }
@@ -386,8 +392,8 @@ $('#bimp').onclick = () => {
 /* ---------- item dialog ---------- */
 $('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
 $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
-let editId = null;
-const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; };
+let editId = null, editKey = '';
+const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; $('#dcntw').hidden = !editId || !monthly($('#dgrp').value); };
 $('#dgrp').onchange = syncMonth;
 function fillFrom(sel) {
   const c = periodOf(today0(), S.payday), opts = [];
@@ -409,6 +415,8 @@ function openDlg(id, grp) {
   fillFrom(nx ? nx.from : '');
   $('#dchg').open = !!nx;
   $('#ddel').hidden = !id;
+  editKey = curKey; $('#dper').textContent = plabel(viewP());
+  $('#dcount').checked = !(id && skip.has(id));
   syncMonth(); $('#dlg').showModal();
 }
 $('#dcancel').onclick = () => $('#dlg').close();
@@ -434,6 +442,12 @@ $('#dform').addEventListener('submit', e => {
   const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, order: prev ? num(prev.order) : Date.now() };
   $('#dlg').close();
   db.doc('items/' + id).set(data).catch(werr);
+  if (editId && editKey) {
+    const ref = db.doc(`periods/${editKey}/skip/${id}`), was = editKey === curKey && skip.has(id);
+    const want = monthly(group) && !$('#dcount').checked;
+    if (want && !was) ref.set({ by: myName(), at: Date.now() }).catch(werr);
+    else if (!want && was) ref.delete().catch(werr);
+  }
 });
 
 /* ---------- entry dialog ---------- */

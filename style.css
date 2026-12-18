@@ -134,6 +134,12 @@ label.chk{cursor:pointer}
 .nm{flex:1;font-weight:600}
 .nm small{display:block;color:var(--mute);font-size:13px;font-weight:400}
 li.paid .nm{color:var(--mute)}
+li.skip .nm,li.skip .amt2{color:var(--mute)}
+li.skip .amt2{text-decoration:line-through}
+li.skip .stn{width:22px;height:22px;margin:0 4px;border-width:4px;border-color:var(--line)}
+.cnt{align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px}
+.cnt input{margin-top:1px}
+.cnt small{display:block;font-weight:400;color:var(--mute);font-size:14px;margin-top:2px}
 .acts{display:flex;flex:none;margin-right:-8px}
 .acts .ic{width:40px}
 .amt2{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}

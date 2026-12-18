@@ -120,7 +120,7 @@
       <p class="mute" id="pper"></p>
       <div class="prog"><i id="pbar"></i></div>
       <p id="ptxt"></p>
-      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
+      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená. Platbu, ktorá sa tento mesiac neplatí, vypneš cez ceruzku. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
       <div id="groups"></div>
     </div>
   </section>
@@ -172,6 +172,7 @@
 <dialog id="dlg" aria-labelledby="dtitle">
   <form id="dform" autocomplete="off">
     <h2 id="dtitle">Upraviť položku</h2>
+    <label class="sw cnt" id="dcntw"><input type="checkbox" id="dcount"><span>Rátať v období <b id="dper"></b><small>Vypni, ak sa tento mesiac neplatí. Ostatné mesiace sa nezmenia.</small></span></label>
     <label class="field">Názov<input class="in" id="dname" maxlength="60" required></label>
     <label class="field">Suma mesačne / ročne (€)<input class="in" id="damt" inputmode="decimal" required></label>
     <label class="field">Skupina<select class="in" id="dgrp"></select></label>

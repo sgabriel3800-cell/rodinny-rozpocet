@@ -51,3 +51,4 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
+| `periods/{RRRR-MM}/skip/{itemId}` | mesačná platba vypnutá v období (neráta sa) |
