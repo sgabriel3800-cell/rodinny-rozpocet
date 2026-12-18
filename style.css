@@ -137,9 +137,8 @@ li.paid .nm{color:var(--mute)}
 .addi{margin:4px 0 0 44px;min-height:44px;border:0;background:none;color:var(--bluet);font-weight:800;padding:0}
 .grp .note{margin:6px 0 0 44px}
 .chg{display:block;color:var(--bluet);font-weight:600}
-.chgbox{display:grid;gap:12px}
 .chgbox summary{min-height:44px;display:flex;align-items:center;font-weight:800;color:var(--bluet);cursor:pointer}
-.chgbox[open]{gap:14px}
+.chgbox[open]{display:grid;gap:14px}
 .tag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:10px;background:var(--amber);color:#111;font-size:12px;font-weight:800}
 
 .field{display:grid;gap:6px;font-weight:600}
@@ -154,9 +153,11 @@ li.paid .nm{color:var(--mute)}
 dialog{border:0;border-radius:18px;padding:20px;width:min(520px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.3)}
 dialog::backdrop{background:rgb(0 0 0/.45)}
 #dform{display:grid;gap:14px}
-.drow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
-.drow .sp{flex:1}
-.danger{min-height:44px;border:0;background:none;color:var(--red);font-weight:800;padding:0 6px}
+.drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px}
+.drow .sp{display:none}
+.drow .danger{grid-column:1/-1;order:3;justify-self:start}
+.danger{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;background:none;color:var(--red);font-weight:800;padding:0 6px}
+.danger svg{width:20px;height:20px}
 .sec{min-height:48px;padding:0 18px;border:2px solid var(--line);border-radius:14px;background:none;font-weight:700}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}

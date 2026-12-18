@@ -366,7 +366,7 @@ $('#bimp').onclick = () => {
 /* ---------- item dialog ---------- */
 $('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
 $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
-let editId = null, delArm = false;
+let editId = null;
 const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; };
 $('#dgrp').onchange = syncMonth;
 function fillFrom(sel) {
@@ -378,7 +378,7 @@ function fillFrom(sel) {
 }
 function openDlg(id, grp) {
   const it = id ? items.get(id) : null; if (id && !it) return;
-  editId = id; delArm = false;
+  editId = id;
   $('#dtitle').textContent = id ? 'Upraviť položku' : 'Nová položka';
   $('#dname').value = it ? String(it.name || '') : '';
   $('#damt').value = it ? String(num(it.amount)).replace('.', ',') : '';
@@ -388,15 +388,17 @@ function openDlg(id, grp) {
   $('#dnext').value = nx ? String(num(nx.amount)).replace('.', ',') : '';
   fillFrom(nx ? nx.from : '');
   $('#dchg').open = !!nx;
-  $('#ddel').hidden = !id; $('#ddel').textContent = 'Zmazať';
+  $('#ddel').hidden = !id;
   syncMonth(); $('#dlg').showModal();
 }
 $('#dcancel').onclick = () => $('#dlg').close();
+// One tap deletes; "Späť" in the toast puts the item back under the same id.
 $('#ddel').onclick = () => {
-  if (!delArm) { delArm = true; $('#ddel').textContent = 'Naozaj zmazať?'; return; }
-  const id = editId; $('#dlg').close();
-  db.doc('items/' + id).delete().catch(werr);
-  toast('Položka zmazaná');
+  const id = editId, it = items.get(id); $('#dlg').close();
+  if (!it) return;
+  const ref = db.doc('items/' + id), data = { ...it };
+  ref.delete().catch(werr);
+  toast(`Zmazané: ${String(it.name || 'položka').slice(0, 30)}`, 'Späť', () => ref.set(data).catch(werr));
 };
 $('#dform').addEventListener('submit', e => {
   e.preventDefault();
