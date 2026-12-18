@@ -22,6 +22,10 @@ const GR = [
   { id: 'rocne', name: 'Ročné platby', c: 'var(--grey)' },
   { id: 'prijem', name: 'Príjmy', c: 'var(--blue)' }];
 const grpOf = it => GR.some(g => g.id === it.group) ? it.group : 'nutne';
+const KEY = /^\d{4}-\d{2}$/;
+const nextOf = it => it.next && typeof it.next.from === 'string' && KEY.test(it.next.from) && isFinite(+it.next.amount) ? it.next : null;
+// Sum of an item in the period with key YYYY-MM: the planned new amount applies from its period on.
+const amountFor = (it, key) => { const n = nextOf(it); return n && key >= n.from ? num(n.amount) : num(it.amount); };
 const IC = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
@@ -40,6 +44,7 @@ function periodOf(d, p) {
 }
 function viewP() { const c = periodOf(today0(), S.payday); return periodOf(new Date(c.start.getFullYear(), c.start.getMonth() + off, S.payday), S.payday); }
 const short = d => `${d.getDate()}. ${MK[d.getMonth()]}`;
+const keyLabel = k => { const [y, m] = k.split('-').map(Number); return `${S.payday}. ${MK[m - 1]} ${y}`; };
 function plabel(P) {
   const e = new Date(P.end.getFullYear(), P.end.getMonth(), P.end.getDate() - 1);
   const y = e.getFullYear() !== today0().getFullYear() ? ' ' + e.getFullYear() : '';
@@ -76,10 +81,11 @@ function rerr(e) {
 
 /* ---------- calculation ---------- */
 function calc() {
+  const vk = viewP().key;
   const g = { prijem: 0, nutne: 0, predplatne: 0, uvery: 0, rocne: 0 };
   let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0;
   for (const [id, it] of items) {
-    const a = num(it.amount), k = grpOf(it); g[k] += a;
+    const a = amountFor(it, vk), k = grpOf(it); g[k] += a;
     if (k !== 'prijem' && k !== 'rocne') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
   }
   for (const t of tx.values()) { if (t.type === 'in') tin += num(t.amount); else tout += num(t.amount); }
@@ -158,17 +164,18 @@ function renderPlatby(c) {
   const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
   $('#groups').innerHTML = GR.map(g => {
     const rows = list.filter(([, it]) => grpOf(it) === g.id);
-    const sum = rows.reduce((a, [, it]) => a + num(it.amount), 0), chk = g.id !== 'prijem' && g.id !== 'rocne';
+    const sum = rows.reduce((a, [, it]) => a + amountFor(it, P.key), 0), chk = g.id !== 'prijem' && g.id !== 'rocne';
     const li = rows.map(([id, it]) => {
       const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
       const sub = g.id === 'rocne'
         ? (m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : p ? 'zaplatené' : 'mesačne';
-      const body = `<span class="nm">${esc(it.name)}<small>${sub}</small></span>`;
+      const nx = nextOf(it), chg = nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '';
+      const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
       const main = chk
         ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
-      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(it.amount)}</span>${canWrite ? `<button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button>` : ''}</li>`;
+      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button>` : ''}</li>`;
     }).join('');
     const foot = g.id === 'rocne' && sum > 0 ? `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}</p>` : '';
     return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
@@ -316,7 +323,7 @@ $('#blogout').onclick = () => {
 
 function exportData() {
   const it = {};
-  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null };
+  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null };
   return JSON.stringify({ rozpocet: 1, settings: { payday: S.payday, reserve: S.reserve }, items: it });
 }
 $('#bexp').onclick = async () => {
@@ -331,7 +338,9 @@ function parseImport(o) {
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(id) || !v || typeof v.name !== 'string') return null;
     const amount = parseAmt(v.amount); if (!(amount >= 0)) return null;
     const m = Math.round(num(v.month));
-    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null }]);
+    const na = v.next ? parseAmt(v.next.amount) : NaN;
+    const next = v.next && typeof v.next.from === 'string' && KEY.test(v.next.from) && na >= 0 ? { amount: na, from: v.next.from } : null;
+    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next }]);
   }
   if (o.settings && typeof o.settings === 'object') {
     const p = Math.round(num(o.settings.payday));
@@ -360,6 +369,13 @@ $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) 
 let editId = null, delArm = false;
 const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; };
 $('#dgrp').onchange = syncMonth;
+function fillFrom(sel) {
+  const c = periodOf(today0(), S.payday), opts = [];
+  for (let i = 0; i < 25; i++) { const P = periodOf(new Date(c.start.getFullYear(), c.start.getMonth() + i, S.payday), S.payday); opts.push(P.key); }
+  if (sel && !opts.includes(sel)) opts.unshift(sel);
+  $('#dfrom').innerHTML = opts.map(k => `<option value="${k}">${keyLabel(k)}</option>`).join('');
+  $('#dfrom').value = sel || opts[1];
+}
 function openDlg(id, grp) {
   const it = id ? items.get(id) : null; if (id && !it) return;
   editId = id; delArm = false;
@@ -368,6 +384,10 @@ function openDlg(id, grp) {
   $('#damt').value = it ? String(num(it.amount)).replace('.', ',') : '';
   $('#dgrp').value = it ? grpOf(it) : (grp || 'nutne');
   $('#dmonth').value = it && it.month ? String(Math.round(num(it.month))) : '';
+  const nx = it ? nextOf(it) : null;
+  $('#dnext').value = nx ? String(num(nx.amount)).replace('.', ',') : '';
+  fillFrom(nx ? nx.from : '');
+  $('#dchg').open = !!nx;
   $('#ddel').hidden = !id; $('#ddel').textContent = 'Zmazať';
   syncMonth(); $('#dlg').showModal();
 }
@@ -385,8 +405,11 @@ $('#dform').addEventListener('submit', e => {
   if (!name) { $('#dname').focus(); return; }
   if (!(amount >= 0)) { toast('Zadaj platnú sumu'); $('#damt').focus(); return; }
   const group = $('#dgrp').value, mv = $('#dmonth').value;
+  const nv = $('#dnext').value.trim(), na = parseAmt(nv);
+  if (nv && !(na >= 0)) { toast('Zadaj platnú novú sumu'); $('#dnext').focus(); return; }
+  const next = nv ? { amount: na, from: $('#dfrom').value } : null;
   const id = editId || db.collection('items').doc().id, prev = editId ? items.get(editId) : null;
-  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, order: prev ? num(prev.order) : Date.now() };
+  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, order: prev ? num(prev.order) : Date.now() };
   $('#dlg').close();
   db.doc('items/' + id).set(data).catch(werr);
 });

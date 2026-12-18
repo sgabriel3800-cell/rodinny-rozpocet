@@ -172,6 +172,11 @@
     <label class="field">Suma mesačne / ročne (€)<input class="in" id="damt" inputmode="decimal" required></label>
     <label class="field">Skupina<select class="in" id="dgrp"></select></label>
     <label class="field" id="dmw">Mesiac splatnosti<select class="in" id="dmonth"></select></label>
+    <details id="dchg" class="chgbox">
+      <summary>Naplánovať zmenu sumy</summary>
+      <label class="field">Nová suma (€)<input class="in" id="dnext" inputmode="decimal" placeholder="nechaj prázdne = bez zmeny"></label>
+      <label class="field">Platí od obdobia<select class="in" id="dfrom"></select></label>
+    </details>
     <div class="drow">
       <button type="button" class="danger" id="ddel">Zmazať</button>
       <span class="sp"></span>

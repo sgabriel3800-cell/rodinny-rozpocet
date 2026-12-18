@@ -136,6 +136,10 @@ li.paid .nm{color:var(--mute)}
 .amt2{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .addi{margin:4px 0 0 44px;min-height:44px;border:0;background:none;color:var(--bluet);font-weight:800;padding:0}
 .grp .note{margin:6px 0 0 44px}
+.chg{display:block;color:var(--bluet);font-weight:600}
+.chgbox{display:grid;gap:12px}
+.chgbox summary{min-height:44px;display:flex;align-items:center;font-weight:800;color:var(--bluet);cursor:pointer}
+.chgbox[open]{gap:14px}
 .tag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:10px;background:var(--amber);color:#111;font-size:12px;font-weight:800}
 
 .field{display:grid;gap:6px;font-weight:600}
