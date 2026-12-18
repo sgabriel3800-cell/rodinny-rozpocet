@@ -216,10 +216,10 @@
 <dialog id="tdlg" aria-labelledby="ttitle">
   <form id="tform" autocomplete="off">
     <h2 id="ttitle">Upraviť zápis</h2>
-    <div class="seg seg3" role="radiogroup" aria-label="Typ zápisu">
-      <input type="radio" name="ttyp" id="etOut" value="out"><label for="etOut">Výdavok</label>
-      <input type="radio" name="ttyp" id="etIn" value="in"><label for="etIn">Príjem</label>
-      <input type="radio" name="ttyp" id="etAtm" value="atm"><label for="etAtm">Výber</label>
+    <label class="field">Typ<select class="in" id="ttype"></select></label>
+    <div class="seg" role="radiogroup" aria-label="Odkiaľ" id="tsrcw">
+      <input type="radio" name="tsrc" id="tW" value="cash"><label for="tW">Z peňaženky</label>
+      <input type="radio" name="tsrc" id="tA" value="acct"><label for="tA">Z účtu</label>
     </div>
     <label class="field">Suma (€)<input class="in" id="tamt" inputmode="decimal" required></label>
     <label class="sw" id="tcashw"><input type="checkbox" id="tcash"><span id="tcashl">Platené v hotovosti</span></label>
@@ -252,6 +252,10 @@
   <form id="mform" autocomplete="off">
     <h2 id="mtitle"></h2>
     <p class="mute" id="mhelp"></p>
+    <div class="seg" role="radiogroup" aria-label="Odkiaľ" id="msrcw">
+      <input type="radio" name="msrc" id="mW" value="cash"><label for="mW">Z peňaženky</label>
+      <input type="radio" name="msrc" id="mA" value="acct"><label for="mA">Z účtu</label>
+    </div>
     <label class="field">Suma (€)<input class="in" id="mamt" inputmode="decimal" required></label>
     <label class="field">Poznámka<input class="in" id="mnote" maxlength="120" placeholder="nepovinné"></label>
     <label class="field">Dátum<input class="in" id="mdate" type="date" required></label>

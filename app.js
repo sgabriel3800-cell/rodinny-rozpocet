@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 12;
+const BUILD = 13;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,16 +40,25 @@ let me = null, canWrite = true, noAccess = false;
 const PK = ['main', 'stash', 'save'];
 let pk = [0, 0, 0], pkLoaded = false;
 const ATM = 'Výber z bankomatu';
-// e: change of [wallet, stash, savings] per euro; b: +1 adds to "Zostáva", −1 takes from it.
+// p: change of [wallet, stash, savings] per euro; w: wallet change when the money goes via the wallet (pay 'cash'),
+// otherwise via the account (pay 'acct'); wDef: the usual way; b: +1 adds to "Zostáva", −1 takes from it.
 const MOVE = {
-  stash: { t: 'Odložené bokom', e: [-1, 1, 0], b: -1, dlg: 'Odložiť hotovosť', help: 'Peniaze z peňaženky dáš bokom. Odrátajú sa z toho, čo zostáva do výplaty.' },
-  unstash: { t: 'Zobraté z odložených', e: [1, -1, 0], b: 1, dlg: 'Zobrať z odložených', help: 'Peniaze si fyzicky zoberieš: presunú sa do peňaženky a pribudnú k tomu, čo zostáva do výplaty.' },
-  save: { t: 'Do sporenia', e: [0, 0, 1], b: -1, dlg: 'Vložiť do sporenia', help: 'Peniaze z účtu pôjdu do sporenia. Odrátajú sa z toho, čo zostáva do výplaty.' },
-  unsave: { t: 'Zo sporenia', e: [0, 0, -1], b: 1, dlg: 'Vybrať zo sporenia', help: 'Peniaze zo sporenia sa vrátia na účet a pribudnú k tomu, čo zostáva do výplaty.' },
+  stash: { t: 'Odložené bokom', p: [0, 1, 0], w: -1, wDef: true, b: -1, dlg: 'Odložiť hotovosť', help: 'Peniaze dáš bokom. Odrátajú sa z toho, čo zostáva do výplaty.' },
+  unstash: { t: 'Zobraté z odložených', p: [0, -1, 0], w: 1, wDef: true, b: 1, dlg: 'Zobrať z odložených', help: 'Keď si odložené peniaze fyzicky zoberieš. Pribudnú k tomu, čo zostáva do výplaty.' },
+  save: { t: 'Do sporenia', p: [0, 0, 1], w: -1, wDef: false, b: -1, dlg: 'Vložiť do sporenia', help: 'Peniaze pôjdu do sporenia. Odrátajú sa z toho, čo zostáva do výplaty.' },
+  unsave: { t: 'Zo sporenia', p: [0, 0, -1], w: 1, wDef: false, b: 1, dlg: 'Vybrať zo sporenia', help: 'Peniaze zo sporenia pribudnú k tomu, čo zostáva do výplaty.' },
 };
+const viaWallet = t => { const m = MOVE[t.type]; return t.pay ? t.pay === 'cash' : !!(m && m.wDef); };
+// Labels of the wallet / account choice: "from" for money put aside, "to" for money taken back.
+const srcText = m => m.b < 0 ? ['Odkiaľ', 'Z peňaženky', 'Z účtu'] : ['Kam', 'Do peňaženky', 'Na účet'];
+function setSrc(w, a, grp, m, wallet) {
+  const [q, lw, la] = srcText(m);
+  $(grp).setAttribute('aria-label', q); $(`label[for=${w.slice(1)}]`).textContent = lw; $(`label[for=${a.slice(1)}]`).textContent = la;
+  $(wallet ? w : a).checked = true;
+}
 function effs(t) {
   const a = num(t.amount), m = MOVE[t.type];
-  if (m) return m.e.map(x => x * a);
+  if (m) { const r = m.p.map(x => x * a); if (viaWallet(t)) r[0] += m.w * a; return r; }
   if (t.type === 'atm') return [a, 0, 0];
   if (t.pay === 'cash') return [t.type === 'in' ? a : -a, 0, 0];
   return [0, 0, 0];
@@ -203,7 +212,9 @@ function renderTx() {
     const title = mv ? mv.t : inc ? (t.note || 'Príjem') : atm ? ATM : (t.cat || 'Iné');
     const meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
     if (!inc && t.note) meta.push(t.note);
-    if (atm) meta.push('do hotovosti'); else if (t.pay === 'cash') meta.push('v hotovosti');
+    if (atm) meta.push('do hotovosti');
+    else if (mv) meta.push(srcText(mv)[viaWallet(t) ? 1 : 2].toLowerCase());
+    else if (t.pay === 'cash') meta.push('v hotovosti');
     if (t.by) meta.push(t.by);
     const e = esc(id);
     return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : atm || mv ? ' atm' : ''}">${plus ? '+ ' : atm ? '' : '− '}${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" id="te-${e}" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button><button class="ic" id="d-${e}" data-del="${e}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button></span>` : ''}</li>`;
@@ -431,6 +442,7 @@ function parseImport(o) {
     const type = t.type === 'in' || t.type === 'atm' || MOVE[t.type] ? t.type : 'out', P = periodOf(pYmd(t.date), S.payday);
     const d = { amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : MOVE[type] ? MOVE[type].t : String(t.cat || 'Iné').slice(0, 30), note: String(t.note || '').trim().slice(0, 120), date: t.date, by: myName(), at: now + i };
     if ((type === 'in' || type === 'out') && t.pay === 'cash') d.pay = 'cash';
+    if (MOVE[type]) d.pay = viaWallet(t) ? 'cash' : 'acct';
     out.push([`periods/${P.key}/tx/${t.id}`, d]);
   }
   return out.length ? out : null;
@@ -521,25 +533,29 @@ function delTx(key, id) {
 }
 const CATS = [...document.querySelectorAll('input[name=cat]')].map(r => r.value);
 let txEdit = null;
-function syncTxType() {
-  const ty = typeOf('#etIn', '#etAtm');
-  $('#tcatw').hidden = ty !== 'out'; $('#tcashw').hidden = ty === 'atm';
+const TT = [['out', 'Výdavok'], ['in', 'Príjem navyše'], ['atm', 'Výber z bankomatu'], ['save', 'Do sporenia'], ['unsave', 'Zo sporenia'], ['stash', 'Odložené bokom'], ['unstash', 'Zobraté z odložených']];
+$('#ttype').innerHTML = TT.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+function syncTxType(e) {
+  const ty = $('#ttype').value, m = MOVE[ty];
+  $('#tcatw').hidden = ty !== 'out'; $('#tcashw').hidden = ty !== 'out' && ty !== 'in';
   $('#tcashl').textContent = ty === 'in' ? 'Prijaté v hotovosti' : 'Platené v hotovosti';
+  $('#tsrcw').hidden = !m;
+  // A new type starts with its usual way; opening the dialog shows what the entry has.
+  if (m) setSrc('#tW', '#tA', '#tsrcw', m, e ? m.wDef : viaWallet(txEdit.data));
 }
-for (const r of document.querySelectorAll('input[name=ttyp]')) r.addEventListener('change', syncTxType);
+$('#ttype').addEventListener('change', syncTxType);
 function openTx(id) {
   const t = tx.get(id); if (!t || !canWrite) return;
-  if (MOVE[t.type]) { openMove(t.type, id); return; }
   txEdit = { id, key: curKey, data: { ...t } };
-  const inc = t.type === 'in' || t.type === 'atm', cat = String(t.cat || 'Iné');
-  $(t.type === 'in' ? '#etIn' : t.type === 'atm' ? '#etAtm' : '#etOut').checked = true;
+  const inc = t.type !== 'out' && !!t.type, cat = String(t.cat || 'Iné');
+  $('#ttype').value = TT.some(([v]) => v === t.type) ? t.type : 'out';
   $('#tcash').checked = t.pay === 'cash';
   $('#tamt').value = String(num(t.amount)).replace('.', ',');
   $('#tcat').innerHTML = (CATS.includes(cat) || inc ? CATS : CATS.concat(cat)).map(c => `<option>${esc(c)}</option>`).join('');
   $('#tcat').value = inc ? 'Iné' : cat;
   $('#tnote').value = String(t.note || '');
   $('#tdate').value = YMD.test(t.date) ? t.date : ymd(today0());
-  syncTxType(); $('#tdlg').showModal();
+  syncTxType(null); $('#tdlg').showModal();
 }
 $('#tcancel').onclick = () => $('#tdlg').close();
 $('#tdel').onclick = () => { $('#tdlg').close(); if (txEdit) delTx(txEdit.key, txEdit.id); };
@@ -550,9 +566,10 @@ $('#tform').addEventListener('submit', e => {
   if (!(amount > 0)) { toast('Zadaj sumu'); $('#tamt').focus(); return; }
   const date = $('#tdate').value;
   if (!YMD.test(date)) { toast('Zadaj dátum'); $('#tdate').focus(); return; }
-  const type = typeOf('#etIn', '#etAtm');
-  const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
-  if (type !== 'atm' && $('#tcash').checked) data.pay = 'cash'; else delete data.pay;
+  const type = $('#ttype').value, m = MOVE[type];
+  const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : m ? m.t : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
+  if (m) data.pay = $('#tW').checked ? 'cash' : 'acct';
+  else if (type !== 'atm' && $('#tcash').checked) data.pay = 'cash'; else delete data.pay;
   pkAdd(effDiff(data, txEdit.data));
   const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday);
   $('#tdlg').close();
@@ -601,6 +618,7 @@ function openMove(type, id) {
   if (!m || !canWrite || (id && !t)) return;
   mv = { type, id, key: curKey, data: t ? { ...t } : null };
   $('#mtitle').textContent = m.dlg; $('#mhelp').textContent = m.help;
+  setSrc('#mW', '#mA', '#msrcw', m, t ? viaWallet(t) : m.wDef);
   $('#mamt').value = t ? String(num(t.amount)).replace('.', ',') : '';
   $('#mnote').value = t ? String(t.note || '') : '';
   $('#mdate').value = t && YMD.test(t.date) ? t.date : ymd(today0());
@@ -617,7 +635,7 @@ $('#mform').addEventListener('submit', e => {
   const date = $('#mdate').value;
   if (!YMD.test(date)) { toast('Zadaj dátum'); $('#mdate').focus(); return; }
   const m = MOVE[mv.type], P = periodOf(pYmd(date), S.payday);
-  const data = { ...(mv.data || { by: myName(), at: Date.now() }), amount, type: mv.type, cat: m.t, note: $('#mnote').value.trim().slice(0, 120), date };
+  const data = { ...(mv.data || { by: myName(), at: Date.now() }), amount, type: mv.type, cat: m.t, note: $('#mnote').value.trim().slice(0, 120), date, pay: $('#mW').checked ? 'cash' : 'acct' };
   $('#mdlg').close();
   if (mv.id) {
     pkAdd(effDiff(data, mv.data));
