@@ -52,6 +52,11 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 .pnav button{min-width:44px;height:44px;border:0;border-radius:22px;background:rgb(255 255 255/.16);color:#fff;font-size:22px;font-weight:800;line-height:1}
 .pnav div{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;font-weight:600}
 .pnav #now{font-size:14px;height:32px;min-width:0;padding:0 14px}
+.hbtn{display:block;width:100%;border:0;background:none;color:inherit;text-align:left;padding:0;margin:0;border-radius:14px;-webkit-tap-highlight-color:transparent}
+.hbtn:active{background:rgb(255 255 255/.08)}
+.hbtn>span{display:block}
+.hhint{display:inline-flex!important;align-items:center;gap:6px;margin-top:6px;font-size:15px;font-weight:600;opacity:.85}
+.hhint svg{width:18px;height:18px}
 .htitle{margin-top:18px;font-size:18px;font-weight:600}
 .big{margin:2px 0 6px;font-weight:800;font-size:clamp(48px,15vw,84px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .big.neg{color:#ffd2cf}
@@ -186,6 +191,22 @@ li.skip .stn{width:22px;height:22px;margin:0 4px;border-width:4px;border-color:v
 
 dialog{border:0;border-radius:18px;padding:20px;width:min(520px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.3)}
 dialog::backdrop{background:rgb(0 0 0/.45)}
+.xwrap{display:grid;gap:10px}
+.xwrap h2{margin:0}
+.xwrap p{margin:0}
+.xl{list-style:none;margin:0;padding:0}
+.xl li{display:flex;align-items:baseline;gap:10px;padding:5px 0}
+.xl li span{flex:1;min-width:0;overflow-wrap:anywhere}
+.xl li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.xl .xg{border-top:1px solid var(--line);padding-top:12px;margin-top:6px;font-weight:700}
+.xl .xg:first-child{border-top:0;margin-top:0;padding-top:0}
+.xl .xg .dot{align-self:center}
+.xl .xi{padding-left:22px;color:var(--mute);font-size:15px}
+.xl .xi b{font-weight:600}
+.xl .xi small{display:block;font-size:13px}
+.xl .xt{border-top:2px solid var(--ink);margin-top:10px;padding-top:12px;font-size:20px;font-weight:800}
+.xnote{font-size:14px;display:grid;gap:6px}
+.xnote p{margin:0}
 #dform,#tform,#cform,#mform{display:grid;gap:14px}
 .drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px}
 .drow .sp{display:none}

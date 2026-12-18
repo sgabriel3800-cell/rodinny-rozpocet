@@ -52,9 +52,12 @@
           <div><span id="plabel"></span><button id="now" hidden>Dnes</button></div>
           <button id="next" aria-label="Ďalšie obdobie">›</button>
         </div>
-        <p id="htitle" class="htitle">Načítavam…</p>
-        <p id="big" class="big">— €</p>
-        <p id="hsub" class="hsub">&nbsp;</p>
+        <button type="button" class="hbtn" id="hbtn" aria-haspopup="dialog" aria-describedby="hhint">
+          <span id="htitle" class="htitle">Načítavam…</span>
+          <span id="big" class="big">— €</span>
+          <span id="hsub" class="hsub">&nbsp;</span>
+          <span id="hhint" class="hhint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>Ako sa to ráta</span>
+        </button>
         <div class="metro" aria-hidden="true">
           <div class="track"><div class="done" id="done"></div></div>
           <span class="st" style="left:0"></span><span class="st" style="left:100%"></span>
@@ -260,6 +263,16 @@
       <button class="pri">Uložiť</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="xdlg" aria-labelledby="xtitle">
+  <div class="xwrap">
+    <h2 id="xtitle">Ako sa ráta zostatok</h2>
+    <p class="mute" id="xper"></p>
+    <ul class="xl" id="xl"></ul>
+    <div class="xnote mute" id="xnote"></div>
+    <button type="button" class="sec" id="xclose">Zavrieť</button>
+  </div>
 </dialog>
 
 <dialog id="mdlg" aria-labelledby="mtitle">

@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 16;
+const BUILD = 17;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -169,6 +169,58 @@ function calc() {
   return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, yearPaid, atm, cashOut, aside, back, reserve, inc, left: inc + back - fixed - yearPaid - reserve - tout - aside };
 }
 
+/* ---------- how "Zostáva" is worked out ---------- */
+function renderCalc() {
+  const c = calc(), P = viewP(), vk = P.key, t = today0();
+  const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
+  const by = {}, offItems = [];
+  for (const g of GR) by[g.id] = [];
+  for (const [id, it] of list) { const k = grpOf(it); if (monthly(k) && skip.has(id)) offItems.push(it.name); else by[k].push([id, it, amountFor(it, vk)]); }
+  const R = [], grp = (l, v, sign, col) => R.push(`<li class="xg"><i class="dot" style="background:${col}"></i><span>${l}</span><b>${sign} ${eur(v)}</b></li>`);
+  const row = (l, v, sub, cls) => R.push(`<li class="xi${cls ? ' ' + cls : ''}"><span>${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><b>${eur(v)}</b></li>`);
+  const d = s => { const x = pYmd(s); return `${x.getDate()}. ${x.getMonth() + 1}.`; };
+  const txOf = f => [...tx].filter(([, x]) => f(x)).sort(txCmp);
+  // Income: the regular income items and extra income entered in the period.
+  grp('Príjmy', c.inc, '+', 'var(--blue)');
+  for (const [, it, a] of by.prijem) row(it.name, a);
+  for (const [, x] of txOf(x => x.type === 'in')) row(x.note || 'Príjem navyše', num(x.amount), 'príjem navyše · ' + d(x.date));
+  if (c.back > 0) { grp('Zobraté z odložených', c.back, '+', 'var(--save)'); for (const [, x] of txOf(x => MOVE[x.type] && MOVE[x.type].b > 0)) row(x.note || 'Zobraté z odložených', num(x.amount), d(x.date)); }
+  for (const g of GR.filter(g => monthly(g.id))) {
+    if (!(c.g[g.id] > 0)) continue;
+    grp(g.name, c.g[g.id], '−', g.c);
+    for (const [id, it, a] of by[g.id]) row(it.name, a, paid.has(id) ? '✓ zaplatené' : '');
+  }
+  const yp = by.rocne.filter(([id]) => paid.has(id)), yu = by.rocne.filter(([id]) => !paid.has(id));
+  if (c.yearPaid > 0) { grp('Ročné platby zaplatené teraz', c.yearPaid, '−', 'var(--grey)'); for (const [, it, a] of yp) row(it.name, a, 'celá suma z tohto obdobia'); }
+  if (c.reserve > 0) {
+    grp('Odložiť na ročné platby', c.reserve, '−', 'var(--grey)');
+    for (const [, it, a] of yu) row(it.name, a / 12, `${eur(a)} ročne ÷ 12`);
+  }
+  const cats = new Map();
+  for (const x of tx.values()) if (isSpend(x)) { const k = String(x.cat || 'Iné'), e = cats.get(k) || [0, 0]; e[0] += num(x.amount); e[1]++; cats.set(k, e); }
+  grp('Bežné výdavky', c.tout, '−', 'var(--ink)');
+  if (!cats.size) row('Zatiaľ nič zapísané', 0);
+  for (const [k, [v, n]] of [...cats].sort((a, b) => b[1][0] - a[1][0])) row(k, v, zapisy(n));
+  if (c.aside > 0) { grp('Odložené bokom', c.aside, '−', 'var(--save)'); for (const [, x] of txOf(x => MOVE[x.type] && MOVE[x.type].b < 0)) row(x.note || 'Odložené bokom', num(x.amount), d(x.date)); }
+  R.push(`<li class="xt"><span>Zostáva</span><b>${eur(c.left)}</b></li>`);
+  $('#xl').innerHTML = R.join('');
+  $('#xper').textContent = 'Obdobie ' + plabel(P);
+  const N = [];
+  if (off === 0) {
+    const days = Math.max(1, Math.round((P.end - t) / 864e5));
+    N.push(c.left < 0 ? `Rozpočet je prečerpaný o ${eur(-c.left)}.` : `Na deň: ${eur(c.left)} ÷ ${days} ${dni(days)} do výplaty = ${eur(c.left / days)}.`);
+  }
+  if (!S.reserve && by.rocne.length) N.push('Odkladanie na ročné platby je vypnuté v Nastaveniach.');
+  if (offItems.length) N.push('Vypnuté v tomto období, nerátajú sa: ' + offItems.join(', ') + '.');
+  if (c.atm > 0) N.push(`Výbery z bankomatu (${eur(c.atm)}) sa neodrátavajú – peniaze sú stále vaše, len v peňaženke. Odráta sa až výdavok zaplatený v hotovosti.`);
+  N.push('Sporenie sa do výpočtu nepočíta.');
+  $('#xnote').innerHTML = N.map(x => `<p>${esc(x)}</p>`).join('');
+}
+function openCalc() {
+  if (!me || !itemsLoaded) return;
+  renderCalc(); $('#xdlg').showModal(); $('#xdlg').scrollTop = 0;
+}
+
 /* ---------- rendering ---------- */
 function renderHero(c) {
   const P = viewP(), t = today0();
@@ -326,6 +378,7 @@ function render() {
   const a = document.activeElement && document.activeElement.id;
   const c = calc();
   renderHero(c); renderCash(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet();
+  if ($('#xdlg').open) renderCalc();
   $('#addfs').disabled = !canWrite;
   $('#ro').hidden = canWrite;
   if (a && (!document.activeElement || document.activeElement.id !== a)) { const el = document.getElementById(a); if (el) el.focus({ preventScroll: true }); }
@@ -710,6 +763,9 @@ function openMove(type, id) {
 function syncWhoM() { const m = mv && MOVE[mv.type]; if (m) showWho('m', !!m.p[2] || (hasSrc(m) && $('#mW').checked), !!m.p[2]); }
 for (const el of ['#mW', '#mA']) $(el).addEventListener('change', syncWhoM);
 $('#mcancel').onclick = () => $('#mdlg').close();
+$('#hbtn').onclick = openCalc;
+$('#xclose').onclick = () => $('#xdlg').close();
+$('#xdlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $('#mdel').onclick = () => { $('#mdlg').close(); if (mv && mv.id) delTx(mv.key, mv.id); };
 $('#mform').addEventListener('submit', e => {
   e.preventDefault();
