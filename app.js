@@ -1,0 +1,437 @@
+import { configured, init, db, auth } from './store.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NF = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR' });
+const num = v => { const n = +v; return isFinite(n) ? n : 0; };
+const eur = v => NF.format(Math.round(num(v) * 100) / 100);
+const parseAmt = s => { const n = parseFloat(String(s).replace(/[\s\u00a0\u202f€]/g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const pYmd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y || 2000, (m || 1) - 1, d || 1); };
+const today0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const MG = ['januára', 'februára', 'marca', 'apríla', 'mája', 'júna', 'júla', 'augusta', 'septembra', 'októbra', 'novembra', 'decembra'];
+const MK = ['jan', 'feb', 'mar', 'apr', 'máj', 'jún', 'júl', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const MN = ['január', 'február', 'marec', 'apríl', 'máj', 'jún', 'júl', 'august', 'september', 'október', 'november', 'december'];
+const dni = n => n === 1 ? 'deň' : n >= 2 && n <= 4 ? 'dni' : 'dní';
+const plat = n => n === 1 ? 'platba' : n >= 2 && n <= 4 ? 'platby' : 'platieb';
+const GR = [
+  { id: 'nutne', name: 'Nutné výdavky', c: 'var(--red)' },
+  { id: 'predplatne', name: 'Predplatné', c: 'var(--amber)' },
+  { id: 'uvery', name: 'Úvery a splátky', c: 'var(--green)' },
+  { id: 'rocne', name: 'Ročné platby', c: 'var(--grey)' },
+  { id: 'prijem', name: 'Príjmy', c: 'var(--blue)' }];
+const grpOf = it => GR.some(g => g.id === it.group) ? it.group : 'nutne';
+const IC = {
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+
+let me = null, canWrite = true, noAccess = false;
+let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false;
+let items = new Map(), tx = new Map(), paid = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, subs = [], timer = 0;
+
+/* ---------- periods ---------- */
+function periodOf(d, p) {
+  let y = d.getFullYear(), m = d.getMonth();
+  if (d.getDate() < p) m--;
+  const start = new Date(y, m, p), end = new Date(y, m + 1, p);
+  return { start, end, key: `${start.getFullYear()}-${pad(start.getMonth() + 1)}` };
+}
+function viewP() { const c = periodOf(today0(), S.payday); return periodOf(new Date(c.start.getFullYear(), c.start.getMonth() + off, S.payday), S.payday); }
+const short = d => `${d.getDate()}. ${MK[d.getMonth()]}`;
+function plabel(P) {
+  const e = new Date(P.end.getFullYear(), P.end.getMonth(), P.end.getDate() - 1);
+  const y = e.getFullYear() !== today0().getFullYear() ? ' ' + e.getFullYear() : '';
+  return `${short(P.start)} – ${short(e)}${y}`;
+}
+
+/* ---------- messages ---------- */
+function banner(m) { const b = $('#banner'); b.textContent = m; b.hidden = !m; }
+function netBanner() {
+  if (noAccess) return;
+  banner(navigator.onLine ? '' : 'Si offline – zápisy sa uložia a odošlú, keď sa pripojíš.');
+}
+let tt = 0;
+function toast(msg, act, fn) {
+  const t = $('#toast'), b = $('#tact');
+  $('#tmsg').textContent = msg; b.hidden = !act; b.textContent = act || '';
+  b.onclick = () => { t.hidden = true; fn && fn(); };
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, act ? 6000 : 3000);
+}
+function werr(e) {
+  console.warn(e);
+  if (e && e.code === 'permission-denied') { canWrite = false; render(); toast('Tento účet nemá oprávnenie zapisovať.'); }
+  else if (e && e.code === 'resource-exhausted') toast('Prekročený limit databázy. Skús to neskôr.');
+  else toast('Nepodarilo sa uložiť. Skús to znova.');
+}
+function rerr(e) {
+  console.warn(e); clearTimeout(timer);
+  if (e && e.code === 'permission-denied') {
+    noAccess = true; canWrite = false;
+    banner('Tento účet nemá prístup k rozpočtu. Skontroluj e-maily v pravidlách Firestore.');
+    render();
+  } else banner('Spojenie s databázou sa prerušilo. Zavri a znova otvor aplikáciu.');
+}
+
+/* ---------- calculation ---------- */
+function calc() {
+  const g = { prijem: 0, nutne: 0, predplatne: 0, uvery: 0, rocne: 0 };
+  let fixed = 0, unpaid = 0, unpaidN = 0, paidSum = 0, tin = 0, tout = 0;
+  for (const [id, it] of items) {
+    const a = num(it.amount), k = grpOf(it); g[k] += a;
+    if (k !== 'prijem' && k !== 'rocne') { fixed += a; if (paid.has(id)) paidSum += a; else if (a > 0) { unpaid += a; unpaidN++; } }
+  }
+  for (const t of tx.values()) { if (t.type === 'in') tin += num(t.amount); else tout += num(t.amount); }
+  const reserve = S.reserve ? g.rocne / 12 : 0, inc = g.prijem + tin;
+  return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, reserve, inc, left: inc - fixed - reserve - tout };
+}
+
+/* ---------- rendering ---------- */
+function renderHero(c) {
+  const P = viewP(), t = today0();
+  $('#plabel').textContent = plabel(P);
+  $('#now').hidden = off === 0;
+  $('#ml0').textContent = short(P.start); $('#ml1').textContent = short(P.end);
+  if (!itemsLoaded) { $('#htitle').textContent = 'Načítavam…'; return; }
+  const big = $('#big'); big.textContent = eur(c.left); big.classList.toggle('neg', c.left < 0);
+  let f;
+  if (off === 0) {
+    const days = Math.max(1, Math.round((P.end - t) / 864e5));
+    $('#htitle').textContent = `Do ${P.end.getDate()}. ${MG[P.end.getMonth()]} zostáva`;
+    $('#hsub').textContent = c.left < 0 ? `Rozpočet je prečerpaný · ${days} ${dni(days)} do výplaty` : `${days} ${dni(days)} do výplaty · ${eur(c.left / days)} na deň`;
+    f = (t - P.start) / (P.end - P.start);
+  } else if (off < 0) { $('#htitle').textContent = 'V tomto období zostalo'; $('#hsub').textContent = 'Obdobie je uzavreté'; f = 1; }
+  else { $('#htitle').textContent = 'V tomto období zostane'; $('#hsub').textContent = 'Plán podľa pravidelných platieb'; f = 0; }
+  f = Math.min(1, Math.max(0, f));
+  $('#done').style.width = (f * 100).toFixed(2) + '%';
+  const sn = $('#stnow'), nl = $('#nowl');
+  sn.hidden = nl.hidden = off !== 0;
+  sn.style.left = (f * 100).toFixed(2) + '%'; nl.style.left = Math.min(86, Math.max(14, f * 100)) + '%';
+  nl.textContent = `dnes ${t.getDate()}. ${t.getMonth() + 1}.`;
+  $('#unpaid').textContent = !items.size ? 'Pridaj príjem a pravidelné platby →'
+    : c.unpaid > 0 ? `Ešte treba zaplatiť ${eur(c.unpaid)} · ${c.unpaidN} ${plat(c.unpaidN)}`
+    : c.fixed > 0 ? 'Všetky pravidelné platby sú zaplatené' : '';
+}
+
+function renderEq(c) {
+  const rows = [
+    { l: 'Príjmy', v: c.inc, c: 'var(--blue)', s: '+' },
+    { l: 'Nutné výdavky', v: c.g.nutne, c: 'var(--red)', s: '−' },
+    { l: 'Predplatné', v: c.g.predplatne, c: 'var(--amber)', s: '−' },
+    { l: 'Úvery a splátky', v: c.g.uvery, c: 'var(--green)', s: '−' },
+    { l: 'Odložiť na ročné platby', v: c.reserve, c: 'var(--grey)', s: '−' },
+    { l: 'Bežné výdavky', v: c.tout, c: 'var(--ink)', s: '−' }].filter((r, i) => i === 0 || i === 5 || r.v > 0);
+  $('#eq').innerHTML = rows.map(r => `<li><i class="dot" style="background:${r.c}"></i><span>${r.l}</span><b>${r.s} ${eur(r.v)}</b></li>`).join('')
+    + `<li class="tot"><i class="dot" style="border:3px solid var(--blue)"></i><span>Zostáva</span><b>${eur(c.left)}</b></li>`;
+  const out = rows.slice(1), tot = Math.max(c.inc, out.reduce((a, r) => a + r.v, 0)) || 1;
+  $('#sbar').innerHTML = out.map(r => `<i style="width:${(r.v / tot * 100).toFixed(2)}%;background:${r.c}"></i>`).join('');
+}
+
+function renderCats() {
+  const m = new Map();
+  for (const t of tx.values()) if (t.type !== 'in') { const k = String(t.cat || 'Iné'); m.set(k, (m.get(k) || 0) + num(t.amount)); }
+  const a = [...m].sort((x, y) => y[1] - x[1]), mx = a.length ? a[0][1] || 1 : 1;
+  $('#catsec').hidden = !a.length;
+  $('#cats').innerHTML = a.map(([k, v]) => `<div class="cb"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.max(1, v / mx * 100).toFixed(1)}%"></i></span><b>${eur(v)}</b></div>`).join('');
+}
+
+const txSorted = () => [...tx].sort((x, y) => String(y[1].date).localeCompare(String(x[1].date)) || num(y[1].at) - num(x[1].at));
+function renderTx() {
+  const a = txSorted();
+  $('#txl').innerHTML = a.length ? a.map(([id, t]) => {
+    const d = pYmd(t.date), inc = t.type === 'in';
+    const title = inc ? (t.note || 'Príjem') : (t.cat || 'Iné');
+    const meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
+    if (!inc && t.note) meta.push(t.note);
+    if (t.by) meta.push(t.by);
+    return `<li><div class="t"><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : ''}">${inc ? '+' : '−'} ${eur(t.amount)}</span>${canWrite ? `<button class="ic" id="d-${esc(id)}" data-del="${esc(id)}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button>` : ''}</li>`;
+  }).join('') : `<li class="empty">${txLoaded ? 'V tomto období zatiaľ nič. Prvý výdavok zapíšeš hore.' : 'Načítavam…'}</li>`;
+}
+
+function renderPlatby(c) {
+  const P = viewP();
+  $('#pper').textContent = 'Obdobie ' + plabel(P);
+  $('#pbar').style.width = (c.fixed ? c.paidSum / c.fixed * 100 : 0).toFixed(1) + '%';
+  $('#ptxt').innerHTML = `Zaplatené <b>${eur(c.paidSum)}</b> z ${eur(c.fixed)}`;
+  const months = new Set([P.start.getMonth(), new Date(P.end.getFullYear(), P.end.getMonth(), P.end.getDate() - 1).getMonth()]);
+  const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
+  $('#groups').innerHTML = GR.map(g => {
+    const rows = list.filter(([, it]) => grpOf(it) === g.id);
+    const sum = rows.reduce((a, [, it]) => a + num(it.amount), 0), chk = g.id !== 'prijem' && g.id !== 'rocne';
+    const li = rows.map(([id, it]) => {
+      const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
+      const sub = g.id === 'rocne'
+        ? (m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
+        : p ? 'zaplatené' : 'mesačne';
+      const body = `<span class="nm">${esc(it.name)}<small>${sub}</small></span>`;
+      const main = chk
+        ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
+        : `<div class="chk"><span class="stn"></span>${body}</div>`;
+      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(it.amount)}</span>${canWrite ? `<button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button>` : ''}</li>`;
+    }).join('');
+    const foot = g.id === 'rocne' && sum > 0 ? `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}</p>` : '';
+    return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
+  }).join('');
+}
+
+function renderSet() {
+  const pd = $('#payday'), rs = $('#reserve');
+  pd.disabled = rs.disabled = !setLoaded || !canWrite;
+  if (document.activeElement !== pd) pd.value = String(S.payday);
+  rs.checked = S.reserve;
+  $('#semail').textContent = me ? me.email || '' : '';
+  $('#who').textContent = myName();
+  if (document.activeElement !== $('#sname')) $('#sname').value = (me && me.displayName) || '';
+}
+
+function render() {
+  if (!me) return;
+  const a = document.activeElement && document.activeElement.id;
+  const c = calc();
+  renderHero(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet();
+  $('#addfs').disabled = !canWrite;
+  $('#ro').hidden = canWrite;
+  if (a && (!document.activeElement || document.activeElement.id !== a)) { const el = document.getElementById(a); if (el) el.focus({ preventScroll: true }); }
+}
+
+/* ---------- data subscriptions ---------- */
+function subPeriod() {
+  if (!me) return;
+  const k = viewP().key; if (k === curKey) return;
+  if (unTx) unTx(); if (unPaid) unPaid();
+  curKey = k; tx = new Map(); paid = new Map(); txLoaded = false;
+  const base = db.doc('periods/' + k);
+  unTx = base.collection('tx').onSnapshot(s => { tx = new Map(s.docs.map(d => [d.id, d.data()])); txLoaded = true; render(); }, rerr);
+  unPaid = base.collection('paid').onSnapshot(s => { paid = new Map(s.docs.map(d => [d.id, d.data()])); render(); }, rerr);
+}
+function stopData() {
+  for (const u of subs) u(); subs = [];
+  if (unTx) unTx(); if (unPaid) unPaid(); unTx = unPaid = null;
+  curKey = ''; items = new Map(); tx = new Map(); paid = new Map();
+  itemsLoaded = itemsServer = setLoaded = txLoaded = false; noAccess = false; canWrite = true;
+  clearTimeout(timer); banner('');
+}
+function startData() {
+  stopData();
+  netBanner();
+  timer = setTimeout(() => { if (!itemsServer && navigator.onLine && !noAccess) banner('Server zatiaľ neodpovedá – zobrazujem údaje uložené v telefóne.'); }, 10000);
+  subs.push(db.collection('items').onSnapshot(s => {
+    items = new Map(s.docs.map(d => [d.id, d.data()]));
+    if (!s.metadata.fromCache && !itemsServer) { itemsServer = true; clearTimeout(timer); netBanner(); }
+    itemsLoaded = itemsServer || items.size > 0;
+    render();
+  }, rerr));
+  subs.push(db.doc('settings/main').onSnapshot(s => {
+    if (s.exists) {
+      const d = s.data(), p = Math.min(28, Math.max(1, Math.round(num(d.payday)) || 15)), ch = p !== S.payday;
+      S = { payday: p, reserve: d.reserve !== false };
+      if (ch) subPeriod();
+    }
+    if (!s.metadata.fromCache || s.exists) setLoaded = true;
+    render();
+  }, rerr));
+  subPeriod();
+}
+
+const myName = () => ((me && me.displayName) || '').trim() || ((me && me.email) || '').split('@')[0];
+
+/* ---------- routing ---------- */
+const VIEWS = ['prehlad', 'platby', 'nastavenia'];
+function route() {
+  const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'prehlad';
+  for (const x of VIEWS) {
+    $('#v-' + x).hidden = x !== v;
+    const a = $(`.tabs a[href="#${x}"]`);
+    if (x === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+}
+function show(screen) { for (const s of ['boot', 'setup', 'login', 'app']) $('#s-' + s).hidden = s !== screen; }
+
+/* ---------- add entry ---------- */
+function syncType() { const inc = $('#tIn').checked; $('#catw').hidden = inc; $('#addbtn').textContent = inc ? 'Zapísať príjem' : 'Zapísať výdavok'; }
+for (const r of document.querySelectorAll('input[name=typ]')) r.addEventListener('change', syncType);
+$('#add').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!me || !canWrite) return;
+  const amount = parseAmt($('#amt').value);
+  if (!(amount > 0)) { toast('Zadaj sumu'); $('#amt').focus(); return; }
+  const type = $('#tIn').checked ? 'in' : 'out';
+  const ck = document.querySelector('input[name=cat]:checked');
+  const date = $('#date').value || ymd(today0());
+  const P = periodOf(pYmd(date), S.payday);
+  const data = { amount, type, cat: type === 'in' ? 'Príjem' : (ck ? ck.value : 'Iné'), note: $('#note').value.trim().slice(0, 120), date, by: myName(), at: Date.now() };
+  // Not awaited: offline, Firestore keeps the write and sends it later; the list updates at once.
+  db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
+  $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0());
+  if (document.activeElement) document.activeElement.blur();
+  toast(P.key === curKey ? `Zapísané: ${eur(amount)}` : `Zapísané do obdobia ${plabel(P)}`);
+});
+
+/* ---------- list actions ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-del],[data-edit],[data-add]'); if (!b || !me) return;
+  if (b.dataset.del) {
+    const id = b.dataset.del, t = tx.get(id); if (!t) return;
+    const ref = db.doc(`periods/${curKey}/tx/${id}`), data = { ...t };
+    ref.delete().catch(werr);
+    toast('Zápis zmazaný', 'Späť', () => ref.set(data).catch(werr));
+  } else if (b.dataset.edit) openDlg(b.dataset.edit);
+  else openDlg(null, b.dataset.add);
+});
+document.addEventListener('change', e => {
+  const id = e.target.dataset && e.target.dataset.paid; if (!id || !me) return;
+  const ref = db.doc(`periods/${curKey}/paid/${id}`);
+  (e.target.checked ? ref.set({ by: myName(), at: Date.now() }) : ref.delete()).catch(werr);
+});
+
+$('#prev').onclick = () => { off--; subPeriod(); render(); };
+$('#next').onclick = () => { off++; subPeriod(); render(); };
+$('#now').onclick = () => { off = 0; subPeriod(); render(); };
+
+$('#copy').onclick = async () => {
+  const rows = [['Dátum', 'Typ', 'Kategória', 'Poznámka', 'Suma']].concat(txSorted().map(([, t]) =>
+    [t.date, t.type === 'in' ? 'príjem' : 'výdavok', t.cat || '', String(t.note || '').replace(/[;\t\r\n]+/g, ' '), String(num(t.amount)).replace('.', ',')]));
+  try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); toast('Skopírované – vlož do tabuľky'); }
+  catch { toast('Kopírovanie sa nepodarilo'); }
+};
+
+/* ---------- settings ---------- */
+$('#payday').innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">${i + 1}. deň v mesiaci</option>`).join('');
+const saveSet = () => { if (!setLoaded || !me) return; db.doc('settings/main').set({ payday: S.payday, reserve: S.reserve }).catch(werr); };
+$('#payday').onchange = e => { S = { ...S, payday: +e.target.value }; off = 0; subPeriod(); render(); saveSet(); };
+$('#reserve').onchange = e => { S = { ...S, reserve: e.target.checked }; render(); saveSet(); };
+
+$('#bname').onclick = async () => {
+  const n = $('#sname').value.trim().slice(0, 30);
+  try { await auth.setName(n); me = auth.current(); render(); toast('Meno uložené'); }
+  catch { toast('Meno sa nepodarilo uložiť – skús to s internetom.'); }
+};
+let outArm = false;
+$('#blogout').onclick = () => {
+  if (!outArm) { outArm = true; $('#blogout').textContent = 'Naozaj odhlásiť?'; setTimeout(() => { outArm = false; $('#blogout').textContent = 'Odhlásiť sa'; }, 4000); return; }
+  outArm = false; $('#blogout').textContent = 'Odhlásiť sa';
+  auth.signOut().catch(() => toast('Odhlásenie sa nepodarilo'));
+};
+
+function exportData() {
+  const it = {};
+  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null };
+  return JSON.stringify({ rozpocet: 1, settings: { payday: S.payday, reserve: S.reserve }, items: it });
+}
+$('#bexp').onclick = async () => {
+  const txt = exportData();
+  try { await navigator.clipboard.writeText(txt); toast('Záloha skopírovaná'); }
+  catch { $('#imp').value = txt; toast('Záloha je v poli nižšie – skopíruj ju'); }
+};
+function parseImport(o) {
+  if (!o || typeof o !== 'object' || !o.items || typeof o.items !== 'object') return null;
+  const out = [];
+  for (const [id, v] of Object.entries(o.items)) {
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(id) || !v || typeof v.name !== 'string') return null;
+    const amount = parseAmt(v.amount); if (!(amount >= 0)) return null;
+    const m = Math.round(num(v.month));
+    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null }]);
+  }
+  if (o.settings && typeof o.settings === 'object') {
+    const p = Math.round(num(o.settings.payday));
+    out.push(['settings/main', { payday: p >= 1 && p <= 28 ? p : 15, reserve: o.settings.reserve !== false }]);
+  }
+  return out.length ? out : null;
+}
+let impArm = false;
+$('#imp').addEventListener('input', () => { impArm = false; $('#bimp').textContent = 'Importovať'; });
+$('#bimp').onclick = () => {
+  if (!me || !canWrite) return;
+  let list = null;
+  try { list = parseImport(JSON.parse($('#imp').value)); } catch { list = null; }
+  if (!list) { toast('Text nie je platná záloha'); return; }
+  const n = list.filter(([p]) => p.startsWith('items/')).length;
+  if (!impArm) { impArm = true; $('#bimp').textContent = `Naozaj vložiť ${n} položiek?`; return; }
+  impArm = false; $('#bimp').textContent = 'Importovať';
+  db.batchSet(list).catch(werr);
+  $('#imp').value = '';
+  toast(`Vložené: ${n} položiek`);
+};
+
+/* ---------- item dialog ---------- */
+$('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+$('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+let editId = null, delArm = false;
+const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; };
+$('#dgrp').onchange = syncMonth;
+function openDlg(id, grp) {
+  const it = id ? items.get(id) : null; if (id && !it) return;
+  editId = id; delArm = false;
+  $('#dtitle').textContent = id ? 'Upraviť položku' : 'Nová položka';
+  $('#dname').value = it ? String(it.name || '') : '';
+  $('#damt').value = it ? String(num(it.amount)).replace('.', ',') : '';
+  $('#dgrp').value = it ? grpOf(it) : (grp || 'nutne');
+  $('#dmonth').value = it && it.month ? String(Math.round(num(it.month))) : '';
+  $('#ddel').hidden = !id; $('#ddel').textContent = 'Zmazať';
+  syncMonth(); $('#dlg').showModal();
+}
+$('#dcancel').onclick = () => $('#dlg').close();
+$('#ddel').onclick = () => {
+  if (!delArm) { delArm = true; $('#ddel').textContent = 'Naozaj zmazať?'; return; }
+  const id = editId; $('#dlg').close();
+  db.doc('items/' + id).delete().catch(werr);
+  toast('Položka zmazaná');
+};
+$('#dform').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!me) return;
+  const name = $('#dname').value.trim().slice(0, 60), amount = parseAmt($('#damt').value);
+  if (!name) { $('#dname').focus(); return; }
+  if (!(amount >= 0)) { toast('Zadaj platnú sumu'); $('#damt').focus(); return; }
+  const group = $('#dgrp').value, mv = $('#dmonth').value;
+  const id = editId || db.collection('items').doc().id, prev = editId ? items.get(editId) : null;
+  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, order: prev ? num(prev.order) : Date.now() };
+  $('#dlg').close();
+  db.doc('items/' + id).set(data).catch(werr);
+});
+
+/* ---------- login ---------- */
+function authMsg(err) {
+  const c = err && err.code || '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password/.test(c)) return 'Nesprávny e-mail alebo heslo.';
+  if (/too-many-requests/.test(c)) return 'Príliš veľa pokusov. Skús to o chvíľu.';
+  if (/network-request-failed/.test(c)) return 'Nie si pripojený na internet.';
+  if (/user-disabled/.test(c)) return 'Tento účet je zablokovaný.';
+  return 'Prihlásenie sa nepodarilo.';
+}
+$('#login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const em = $('#lemail').value.trim(), pw = $('#lpass').value, b = $('#lbtn');
+  if (!em || !pw) return;
+  b.disabled = true; $('#lerr').textContent = '';
+  try { await auth.signIn(em, pw); $('#lpass').value = ''; }
+  catch (err) { $('#lerr').textContent = authMsg(err); }
+  finally { b.disabled = false; }
+});
+$('#forgot').onclick = async () => {
+  const em = $('#lemail').value.trim();
+  if (!em) { $('#lerr').textContent = 'Najprv napíš svoj e-mail.'; $('#lemail').focus(); return; }
+  try { await auth.reset(em); $('#lerr').textContent = 'Ak účet existuje, prišiel ti e-mail s odkazom na nové heslo.'; }
+  catch (err) { $('#lerr').textContent = authMsg(err); }
+};
+
+/* ---------- start ---------- */
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+addEventListener('online', netBanner);
+addEventListener('offline', netBanner);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { subPeriod(); render(); } });
+
+$('#date').value = ymd(today0());
+syncType(); route();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+if (!configured) show('setup');
+else {
+  init();
+  auth.onChange(u => {
+    if (u) { me = u; show('app'); startData(); render(); }
+    else { stopData(); me = null; show('login'); }
+  });
+}

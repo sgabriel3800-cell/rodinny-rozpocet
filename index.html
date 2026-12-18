@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rodinný rozpočet</title>
+<meta name="description" content="Rodinný rozpočet – koľko peňazí zostáva do výplaty.">
+<meta name="theme-color" content="#0a5cff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rozpočet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="s-boot" class="gate"><p class="gtitle">Rodinný rozpočet</p></div>
+
+<section id="s-setup" class="gate" hidden>
+  <div class="gbox">
+    <h1 class="gtitle">Rodinný rozpočet</h1>
+    <p>Aplikácia ešte nie je prepojená s databázou. Doplň údaje z Firebase do súboru <b>firebase-config.js</b> – postup je v README.</p>
+  </div>
+</section>
+
+<section id="s-login" class="gate" hidden>
+  <form id="login" class="gbox" autocomplete="on">
+    <div class="gmetro" aria-hidden="true"><i></i><b></b><b class="a"></b><b></b></div>
+    <h1 class="gtitle">Rodinný rozpočet</h1>
+    <p>Prihlás sa svojím e-mailom a heslom.</p>
+    <label class="gf">E-mail<input id="lemail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required></label>
+    <label class="gf">Heslo<input id="lpass" type="password" autocomplete="current-password" required></label>
+    <button class="gbtn" id="lbtn">Prihlásiť sa</button>
+    <p id="lerr" class="lerr" role="status"></p>
+    <button type="button" class="glink" id="forgot">Zabudnuté heslo?</button>
+  </form>
+</section>
+
+<div id="s-app" hidden>
+  <header class="top"><b class="brand">Rodinný rozpočet</b><span class="who" id="who"></span></header>
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <main>
+  <section id="v-prehlad" class="view">
+    <div class="hero">
+      <div class="wrap">
+        <div class="pnav">
+          <button id="prev" aria-label="Predchádzajúce obdobie">‹</button>
+          <div><span id="plabel"></span><button id="now" hidden>Dnes</button></div>
+          <button id="next" aria-label="Ďalšie obdobie">›</button>
+        </div>
+        <p id="htitle" class="htitle">Načítavam…</p>
+        <p id="big" class="big">— €</p>
+        <p id="hsub" class="hsub">&nbsp;</p>
+        <div class="metro" aria-hidden="true">
+          <div class="track"><div class="done" id="done"></div></div>
+          <span class="st" style="left:0"></span><span class="st" style="left:100%"></span>
+          <span class="st now" id="stnow"></span>
+          <span class="nowl" id="nowl"></span>
+          <span class="ml" id="ml0"></span><span class="ml" id="ml1"></span>
+        </div>
+        <a href="#platby" id="unpaid" class="unpaid"></a>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <p id="ro" class="ro" hidden>Tento účet nemá prístup k zápisu.</p>
+      <form id="add" autocomplete="off">
+        <fieldset id="addfs">
+          <div class="seg" role="radiogroup" aria-label="Typ zápisu">
+            <input type="radio" name="typ" id="tOut" value="out" checked><label for="tOut">Výdavok</label>
+            <input type="radio" name="typ" id="tIn" value="in"><label for="tIn">Príjem navyše</label>
+          </div>
+          <label class="amt"><input id="amt" inputmode="decimal" placeholder="0,00" aria-label="Suma v eurách" enterkeyhint="done"><span>€</span></label>
+          <div class="chips" id="catw" role="radiogroup" aria-label="Kategória">
+            <input type="radio" name="cat" id="c0" value="Potraviny" checked><label for="c0">Potraviny</label>
+            <input type="radio" name="cat" id="c1" value="Domácnosť"><label for="c1">Domácnosť</label>
+            <input type="radio" name="cat" id="c2" value="Drogéria"><label for="c2">Drogéria</label>
+            <input type="radio" name="cat" id="c3" value="Auto"><label for="c3">Auto</label>
+            <input type="radio" name="cat" id="c4" value="Deti"><label for="c4">Deti</label>
+            <input type="radio" name="cat" id="c5" value="Zdravie"><label for="c5">Zdravie</label>
+            <input type="radio" name="cat" id="c6" value="Oblečenie"><label for="c6">Oblečenie</label>
+            <input type="radio" name="cat" id="c7" value="Reštaurácia"><label for="c7">Reštaurácia</label>
+            <input type="radio" name="cat" id="c8" value="Zábava"><label for="c8">Zábava</label>
+            <input type="radio" name="cat" id="c9" value="Darčeky"><label for="c9">Darčeky</label>
+            <input type="radio" name="cat" id="c10" value="Iné"><label for="c10">Iné</label>
+          </div>
+          <div class="two">
+            <input class="in" id="note" maxlength="120" placeholder="Poznámka (nepovinné)" aria-label="Poznámka">
+            <input class="in" id="date" type="date" aria-label="Dátum">
+          </div>
+          <button class="pri" id="addbtn">Zapísať výdavok</button>
+        </fieldset>
+      </form>
+
+      <section class="blk">
+        <h2>Rozpočet obdobia</h2>
+        <div class="sbar" id="sbar"></div>
+        <ul class="eq" id="eq"></ul>
+      </section>
+
+      <section class="blk" id="catsec" hidden>
+        <h2>Bežné výdavky podľa kategórií</h2>
+        <div id="cats" class="cats"></div>
+      </section>
+
+      <section class="blk">
+        <div class="h2row"><h2>Zápisy</h2><button class="ghost" id="copy">Kopírovať do Excelu</button></div>
+        <ul class="txl" id="txl"></ul>
+      </section>
+    </div>
+  </section>
+
+  <section id="v-platby" class="view" hidden>
+    <div class="wrap">
+      <h1>Pravidelné platby</h1>
+      <p class="mute" id="pper"></p>
+      <div class="prog"><i id="pbar"></i></div>
+      <p id="ptxt"></p>
+      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
+      <div id="groups"></div>
+    </div>
+  </section>
+
+  <section id="v-nastavenia" class="view" hidden>
+    <div class="wrap">
+      <h1>Nastavenia</h1>
+      <label class="field">Deň výplaty
+        <select class="in" id="payday" disabled></select>
+      </label>
+      <p class="mute">Obdobie začína v deň výplaty a končí deň pred ďalšou. Veľké číslo na Prehľade ukazuje, koľko zostáva do ďalšej výplaty.</p>
+      <label class="sw"><input type="checkbox" id="reserve" disabled> Každý mesiac odkladať 1/12 ročných platieb</label>
+      <p class="mute">Ročné poistky sa tak rozpočítajú do každého mesiaca a jednorazová platba vás nezaskočí.</p>
+
+      <h2>Účet</h2>
+      <p>Prihlásený: <b id="semail"></b></p>
+      <label class="field">Tvoje meno pri zápisoch
+        <span class="two"><input class="in" id="sname" maxlength="30" autocomplete="given-name"><button type="button" class="sec" id="bname">Uložiť</button></span>
+      </label>
+      <button type="button" class="sec" id="blogout">Odhlásiť sa</button>
+
+      <h2>Záloha a import</h2>
+      <p class="mute">Záloha skopíruje všetky pravidelné platby a nastavenia ako text. Import ich z takého textu vloží späť – položky s rovnakým kódom prepíše, ostatné nechá.</p>
+      <button type="button" class="sec" id="bexp">Kopírovať zálohu</button>
+      <textarea class="in ta" id="imp" rows="4" placeholder="Sem vlož text zálohy" aria-label="Text zálohy na import" autocomplete="off" spellcheck="false"></textarea>
+      <button type="button" class="sec" id="bimp">Importovať</button>
+
+      <h2>Ikona na ploche</h2>
+      <ol class="steps">
+        <li>Otvor adresu aplikácie v Safari.</li>
+        <li>Ťukni na Zdieľať (štvorec so šípkou) → Pridať na plochu.</li>
+        <li>Odteraz ju spúšťaj ikonou Rozpočet – otvorí sa na celú obrazovku a funguje aj bez internetu.</li>
+      </ol>
+    </div>
+  </section>
+  </main>
+
+  <nav class="tabs" aria-label="Sekcie">
+    <a href="#prehlad"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Prehľad</a>
+    <a href="#platby"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><path d="M5 8v8M10 6h10M10 18h10M10 12h6"/></svg>Platby</a>
+    <a href="#nastavenia"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Nastavenia</a>
+  </nav>
+</div>
+
+<dialog id="dlg" aria-labelledby="dtitle">
+  <form id="dform" autocomplete="off">
+    <h2 id="dtitle">Upraviť položku</h2>
+    <label class="field">Názov<input class="in" id="dname" maxlength="60" required></label>
+    <label class="field">Suma mesačne / ročne (€)<input class="in" id="damt" inputmode="decimal" required></label>
+    <label class="field">Skupina<select class="in" id="dgrp"></select></label>
+    <label class="field" id="dmw">Mesiac splatnosti<select class="in" id="dmonth"></select></label>
+    <div class="drow">
+      <button type="button" class="danger" id="ddel">Zmazať</button>
+      <span class="sp"></span>
+      <button type="button" class="sec" id="dcancel">Zrušiť</button>
+      <button class="pri" id="dsave">Uložiť</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden><span id="tmsg"></span><button id="tact" hidden></button></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
