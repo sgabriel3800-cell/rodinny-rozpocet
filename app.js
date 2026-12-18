@@ -332,11 +332,14 @@ $('#bexp').onclick = async () => {
   try { await navigator.clipboard.writeText(txt); toast('Záloha skopírovaná'); }
   catch { $('#imp').value = txt; toast('Záloha je v poli nižšie – skopíruj ju'); }
 };
+const ID = /^[A-Za-z0-9_-]{1,60}$/, YMD = /^\d{4}-\d{2}-\d{2}$/;
 function parseImport(o) {
-  if (!o || typeof o !== 'object' || !o.items || typeof o.items !== 'object') return null;
+  if (!o || typeof o !== 'object') return null;
+  const hasItems = o.items && typeof o.items === 'object', hasTx = Array.isArray(o.tx);
+  if (!hasItems && !hasTx) return null;
   const out = [];
-  for (const [id, v] of Object.entries(o.items)) {
-    if (!/^[A-Za-z0-9_-]{1,60}$/.test(id) || !v || typeof v.name !== 'string') return null;
+  for (const [id, v] of Object.entries(hasItems ? o.items : {})) {
+    if (!ID.test(id) || !v || typeof v.name !== 'string') return null;
     const amount = parseAmt(v.amount); if (!(amount >= 0)) return null;
     const m = Math.round(num(v.month));
     const na = v.next ? parseAmt(v.next.amount) : NaN;
@@ -347,6 +350,14 @@ function parseImport(o) {
     const p = Math.round(num(o.settings.payday));
     out.push(['settings/main', { payday: p >= 1 && p <= 28 ? p : 15, reserve: o.settings.reserve !== false }]);
   }
+  // Entries (výdavky/príjmy): each goes into the period of its date; the code keeps a repeated import from doubling them.
+  const now = Date.now();
+  for (const [i, t] of (hasTx ? o.tx : []).entries()) {
+    if (!t || typeof t !== 'object' || !ID.test(t.id) || !YMD.test(t.date)) return null;
+    const amount = parseAmt(t.amount); if (!(amount > 0)) return null;
+    const type = t.type === 'in' ? 'in' : 'out', P = periodOf(pYmd(t.date), S.payday);
+    out.push([`periods/${P.key}/tx/${t.id}`, { amount, type, cat: type === 'in' ? 'Príjem' : String(t.cat || 'Iné').slice(0, 30), note: String(t.note || '').trim().slice(0, 120), date: t.date, by: myName(), at: now + i }]);
+  }
   return out.length ? out : null;
 }
 let impArm = false;
@@ -356,12 +367,13 @@ $('#bimp').onclick = () => {
   let list = null;
   try { list = parseImport(JSON.parse($('#imp').value)); } catch { list = null; }
   if (!list) { toast('Text nie je platná záloha'); return; }
-  const n = list.filter(([p]) => p.startsWith('items/')).length;
-  if (!impArm) { impArm = true; $('#bimp').textContent = `Naozaj vložiť ${n} položiek?`; return; }
+  const n = list.filter(([p]) => p.startsWith('items/')).length, nt = list.filter(([p]) => p.startsWith('periods/')).length;
+  const what = [n ? `${n} položiek` : '', nt ? `${nt} zápisov` : ''].filter(Boolean).join(' a ') || 'nastavenia';
+  if (!impArm) { impArm = true; $('#bimp').textContent = `Naozaj vložiť ${what}?`; return; }
   impArm = false; $('#bimp').textContent = 'Importovať';
   db.batchSet(list).catch(werr);
   $('#imp').value = '';
-  toast(`Vložené: ${n} položiek`);
+  toast(`Vložené: ${what}`);
 };
 
 /* ---------- item dialog ---------- */
