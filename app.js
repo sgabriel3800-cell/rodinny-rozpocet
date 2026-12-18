@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 13;
+const BUILD = 14;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,10 +35,21 @@ const IC = {
 };
 
 let me = null, canWrite = true, noAccess = false;
-// Three pockets kept in cents: wallet (cash/main), cash put aside at home (cash/stash) and savings (cash/save).
-// Entries move money between them; "Zostáva" counts the account and the wallet, not the money put aside or saved.
-const PK = ['main', 'stash', 'save'];
-let pk = [0, 0, 0], pkLoaded = false;
+// Pockets kept in cents: a wallet and savings for each of the two people (who 0: cash/main, cash/save; who 1: cash/main2,
+// cash/save2) and the shared cash put aside at home (cash/stash). Entries move money between them;
+// "Zostáva" counts the account and the wallets, not the money put aside or saved.
+const PK = ['main', 'stash', 'save', 'main2', 'save2'];
+const WI = w => w ? 3 : 0, SI = w => w ? 4 : 2;
+let pk = [0, 0, 0, 0, 0], pkLoaded = false;
+// settings/people: names of the two people and which login is which (slots: uid → 0 or 1).
+let people = { names: ['', ''], slots: {} }, peopleLoaded = false, peopleDirty = false;
+const pname = i => String(people.names[i] || '').trim() || `Osoba ${i + 1}`;
+function mySlot() {
+  const s = people.slots || {}, u = me && me.uid;
+  if (u && (s[u] === 0 || s[u] === 1)) return s[u];
+  const taken = Object.entries(s).filter(([k]) => k !== u).map(([, v]) => v);
+  return taken.includes(0) && !taken.includes(1) ? 1 : 0;
+}
 const ATM = 'Výber z bankomatu';
 // p: change of [wallet, stash, savings] per euro; w: wallet change when the money goes via the wallet (pay 'cash'),
 // otherwise via the account (pay 'acct'); wDef: the usual way; b: +1 adds to "Zostáva", −1 takes from it.
@@ -56,12 +67,25 @@ function setSrc(w, a, grp, m, wallet) {
   $(grp).setAttribute('aria-label', q); $(`label[for=${w.slice(1)}]`).textContent = lw; $(`label[for=${a.slice(1)}]`).textContent = la;
   $(wallet ? w : a).checked = true;
 }
+// Whether an entry touches someone's wallet or savings (then t.who says whose; missing means the first person).
+const usesWho = t => { const m = MOVE[t.type]; return t.type === 'atm' || (m ? !!m.p[2] || viaWallet(t) : t.pay === 'cash'); };
 function effs(t) {
-  const a = num(t.amount), m = MOVE[t.type];
-  if (m) { const r = m.p.map(x => x * a); if (viaWallet(t)) r[0] += m.w * a; return r; }
-  if (t.type === 'atm') return [a, 0, 0];
-  if (t.pay === 'cash') return [t.type === 'in' ? a : -a, 0, 0];
-  return [0, 0, 0];
+  const a = num(t.amount), m = MOVE[t.type], w = t.who === 1 ? 1 : 0, r = [0, 0, 0, 0, 0];
+  if (m) { r[1] += m.p[1] * a; r[SI(w)] += m.p[2] * a; if (viaWallet(t)) r[WI(w)] += m.w * a; }
+  else if (t.type === 'atm') r[WI(w)] += a;
+  else if (t.pay === 'cash') r[WI(w)] += t.type === 'in' ? a : -a;
+  return r;
+}
+// The "whose" choices: add form, entry dialog, move dialog.
+const WHO = { add: ['#wh0', '#wh1', '#whow', '#whol'], t: ['#twh0', '#twh1', '#twhow', '#twhol'], m: ['#mwh0', '#mwh1', '#mwhow', '#mwhol'] };
+const whoOf = g => $(WHO[g][1]).checked ? 1 : 0;
+const setWho = (g, v) => { $(WHO[g][v ? 1 : 0]).checked = true; };
+function showWho(g, on, savings) { $(WHO[g][2]).hidden = !on; $(WHO[g][3]).textContent = savings ? 'Čie sporenie' : 'Čia peňaženka'; }
+function nameWho() {
+  for (const g of Object.values(WHO)) { $(`label[for=${g[0].slice(1)}]`).textContent = pname(0); $(`label[for=${g[1].slice(1)}]`).textContent = pname(1); }
+  $('#pkn0').textContent = $('#pkn2').textContent = pname(0); $('#pkn3').textContent = $('#pkn4').textContent = pname(1);
+  for (const i of [0, 3]) $('#bpk' + i).setAttribute('aria-label', 'Opraviť peňaženku – ' + pname(i ? 1 : 0));
+  for (const i of [2, 4]) $('#bpk' + i).setAttribute('aria-label', 'Opraviť sporenie – ' + pname(i === 4 ? 1 : 0));
 }
 const effNeg = t => effs(t).map(v => -v);
 const effDiff = (n, o) => { const b = effs(o); return effs(n).map((v, i) => v - b[i]); };
@@ -189,7 +213,8 @@ function renderCash(c) {
   $('#cashsec').hidden = off !== 0;
   pk.forEach((v, i) => { const el = $('#pk' + i); el.textContent = pkLoaded ? eur(v) : '…'; el.classList.toggle('neg', v < 0); $('#bpk' + i).hidden = !canWrite; });
   for (const b of document.querySelectorAll('[data-move]')) b.hidden = !canWrite;
-  $('#pksum').textContent = pkLoaded ? `Hotovosť spolu ${eur(pk[0] + pk[1])} · aj so sporením ${eur(pk[0] + pk[1] + pk[2])}` : '';
+  const hot = pk[0] + pk[3] + pk[1];
+  $('#pksum').textContent = pkLoaded ? `Hotovosť spolu ${eur(hot)} · aj so sporením ${eur(hot + pk[2] + pk[4])}` : '';
   const s = [];
   if (c.atm > 0) s.push(`Výbery z bankomatu v tomto období ${eur(c.atm)}`);
   if (c.cashOut > 0) s.push(`minuté v hotovosti ${eur(c.cashOut)}`);
@@ -212,9 +237,10 @@ function renderTx() {
     const title = mv ? mv.t : inc ? (t.note || 'Príjem') : atm ? ATM : (t.cat || 'Iné');
     const meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
     if (!inc && t.note) meta.push(t.note);
-    if (atm) meta.push('do hotovosti');
-    else if (mv) meta.push(srcText(mv)[viaWallet(t) ? 1 : 2].toLowerCase());
-    else if (t.pay === 'cash') meta.push('v hotovosti');
+    const nm = pname(t.who === 1 ? 1 : 0);
+    if (atm) meta.push('do peňaženky – ' + nm);
+    else if (mv) { const w = viaWallet(t), s = srcText(mv)[w ? 1 : 2].toLowerCase(); meta.push(mv.p[2] ? `${s} · sporenie ${nm}` : w ? `${s} – ${nm}` : s); }
+    else if (t.pay === 'cash') meta.push('v hotovosti – ' + nm);
     if (t.by) meta.push(t.by);
     const e = esc(id);
     return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : atm || mv ? ' atm' : ''}">${plus ? '+ ' : atm ? '' : '− '}${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" id="te-${e}" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button><button class="ic" id="d-${e}" data-del="${e}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button></span>` : ''}</li>`;
@@ -260,6 +286,8 @@ function renderSet() {
   $('#semail').textContent = me ? me.email || '' : '';
   $('#who').textContent = myName();
   if (document.activeElement !== $('#sname')) $('#sname').value = (me && me.displayName) || '';
+  if (!peopleDirty) { $('#pn0').value = people.names[0] || ''; $('#pn1').value = people.names[1] || ''; $(mySlot() ? '#ms1' : '#ms0').checked = true; }
+  $('#bpeople').disabled = !canWrite;
 }
 
 function render() {
@@ -286,7 +314,8 @@ function subPeriod() {
 function stopData() {
   for (const u of subs) u(); subs = [];
   if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip(); unTx = unPaid = unSkip = null;
-  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); pk = [0, 0, 0]; pkLoaded = false;
+  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); pk = [0, 0, 0, 0, 0]; pkLoaded = false;
+  people = { names: ['', ''], slots: {} }; peopleLoaded = peopleDirty = false;
   itemsLoaded = itemsServer = setLoaded = txLoaded = false; noAccess = false; canWrite = true;
   clearTimeout(timer); banner('');
 }
@@ -307,6 +336,13 @@ function startData() {
       if (ch) subPeriod();
     }
     if (!s.metadata.fromCache || s.exists) setLoaded = true;
+    render();
+  }, rerr));
+  subs.push(db.doc('settings/people').onSnapshot(s => {
+    const d = s.exists ? s.data() : {};
+    people = { names: Array.isArray(d.names) ? d.names : ['', ''], slots: d.slots && typeof d.slots === 'object' ? d.slots : {} };
+    nameWho();
+    if (!peopleLoaded) { peopleLoaded = true; setWho('add', mySlot()); syncType(); }
     render();
   }, rerr));
   subs.push(db.collection('cash').onSnapshot(s => {
@@ -338,9 +374,11 @@ function syncType() {
   const ty = typeOf('#tIn', '#tAtm');
   $('#catw').hidden = ty !== 'out'; $('#cashw').hidden = ty === 'atm';
   $('#cashl').textContent = ty === 'in' ? 'Prijaté v hotovosti' : 'Platené v hotovosti';
+  showWho('add', ty === 'atm' || $('#cash').checked, false);
   $('#addbtn').textContent = ty === 'in' ? 'Zapísať príjem' : ty === 'atm' ? 'Zapísať výber z bankomatu' : 'Zapísať výdavok';
 }
 for (const r of document.querySelectorAll('input[name=typ]')) r.addEventListener('change', syncType);
+$('#cash').addEventListener('change', syncType);
 $('#add').addEventListener('submit', e => {
   e.preventDefault();
   if (!me || !canWrite) return;
@@ -352,10 +390,11 @@ $('#add').addEventListener('submit', e => {
   const P = periodOf(pYmd(date), S.payday);
   const data = { amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : (ck ? ck.value : 'Iné'), note: $('#note').value.trim().slice(0, 120), date, by: myName(), at: Date.now() };
   if (type !== 'atm' && $('#cash').checked) data.pay = 'cash';
+  if (usesWho(data)) data.who = whoOf('add');
   // Not awaited: offline, Firestore keeps the write and sends it later; the list updates at once.
   db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
   pkAdd(effs(data));
-  $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0()); $('#cash').checked = false;
+  $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0()); $('#cash').checked = false; setWho('add', mySlot()); syncType();
   if (document.activeElement) document.activeElement.blur();
   toast(P.key === curKey ? `Zapísané: ${eur(amount)}` : `Zapísané do obdobia ${plabel(P)}`);
 });
@@ -382,7 +421,7 @@ $('#now').onclick = () => { off = 0; subPeriod(); render(); };
 
 $('#copy').onclick = async () => {
   const rows = [['Dátum', 'Typ', 'Kategória', 'Poznámka', 'Suma']].concat(txSorted().map(([, t]) =>
-    [t.date, (MOVE[t.type] ? MOVE[t.type].t.toLowerCase() : t.type === 'in' ? 'príjem' : t.type === 'atm' ? 'výber z bankomatu' : 'výdavok') + (t.pay === 'cash' ? ' (hotovosť)' : ''), t.cat || '', String(t.note || '').replace(/[;\t\r\n]+/g, ' '), String(num(t.amount)).replace('.', ',')]));
+    [t.date, (MOVE[t.type] ? MOVE[t.type].t.toLowerCase() : t.type === 'in' ? 'príjem' : t.type === 'atm' ? 'výber z bankomatu' : 'výdavok') + (t.pay === 'cash' && !MOVE[t.type] ? ' (hotovosť)' : '') + (usesWho(t) ? ' – ' + pname(t.who === 1 ? 1 : 0) : ''), t.cat || '', String(t.note || '').replace(/[;\t\r\n]+/g, ' '), String(num(t.amount)).replace('.', ',')]));
   try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); toast('Skopírované – vlož do tabuľky'); }
   catch { toast('Kopírovanie sa nepodarilo'); }
 };
@@ -443,6 +482,7 @@ function parseImport(o) {
     const d = { amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : MOVE[type] ? MOVE[type].t : String(t.cat || 'Iné').slice(0, 30), note: String(t.note || '').trim().slice(0, 120), date: t.date, by: myName(), at: now + i };
     if ((type === 'in' || type === 'out') && t.pay === 'cash') d.pay = 'cash';
     if (MOVE[type]) d.pay = viaWallet(t) ? 'cash' : 'acct';
+    if (t.who === 1 && usesWho(d)) d.who = 1;
     out.push([`periods/${P.key}/tx/${t.id}`, d]);
   }
   return out.length ? out : null;
@@ -542,14 +582,21 @@ function syncTxType(e) {
   $('#tsrcw').hidden = !m;
   // A new type starts with its usual way; opening the dialog shows what the entry has.
   if (m) setSrc('#tW', '#tA', '#tsrcw', m, e ? m.wDef : viaWallet(txEdit.data));
+  syncWhoT();
+}
+function syncWhoT() {
+  const ty = $('#ttype').value, m = MOVE[ty];
+  showWho('t', ty === 'atm' || (m ? !!m.p[2] || $('#tW').checked : $('#tcash').checked && (ty === 'out' || ty === 'in')), !!(m && m.p[2]));
 }
 $('#ttype').addEventListener('change', syncTxType);
+for (const el of ['#tcash', '#tW', '#tA']) $(el).addEventListener('change', syncWhoT);
 function openTx(id) {
   const t = tx.get(id); if (!t || !canWrite) return;
   txEdit = { id, key: curKey, data: { ...t } };
   const inc = t.type !== 'out' && !!t.type, cat = String(t.cat || 'Iné');
   $('#ttype').value = TT.some(([v]) => v === t.type) ? t.type : 'out';
   $('#tcash').checked = t.pay === 'cash';
+  setWho('t', t.who === 1 ? 1 : 0);
   $('#tamt').value = String(num(t.amount)).replace('.', ',');
   $('#tcat').innerHTML = (CATS.includes(cat) || inc ? CATS : CATS.concat(cat)).map(c => `<option>${esc(c)}</option>`).join('');
   $('#tcat').value = inc ? 'Iné' : cat;
@@ -570,6 +617,7 @@ $('#tform').addEventListener('submit', e => {
   const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : type === 'atm' ? ATM : m ? m.t : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
   if (m) data.pay = $('#tW').checked ? 'cash' : 'acct';
   else if (type !== 'atm' && $('#tcash').checked) data.pay = 'cash'; else delete data.pay;
+  if (usesWho(data)) data.who = whoOf('t'); else delete data.who;
   pkAdd(effDiff(data, txEdit.data));
   const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday);
   $('#tdlg').close();
@@ -580,16 +628,15 @@ $('#tform').addEventListener('submit', e => {
 });
 
 /* ---------- wallet, cash put aside, savings ---------- */
-const CM = [
-  { title: 'Hotovosť v peňaženke', help: 'Zadaj, koľko máte teraz v peňaženke. Ďalej ju appka upravuje sama: výber z bankomatu ju zvýši, výdavok „v hotovosti“ zníži.' },
-  { title: 'Odložená hotovosť', help: 'Zadaj, koľko máte spolu odložené bokom. Oprava sumy nemení to, čo zostáva do výplaty.' },
-  { title: 'Sporenie', help: 'Zadaj, koľko máte našetrené. Oprava sumy nemení to, čo zostáva do výplaty.' }];
+const CM = i => i === 1 ? { title: 'Odložená hotovosť', help: 'Zadaj, koľko máte spolu odložené bokom. Oprava sumy nemení to, čo zostáva do výplaty.' }
+  : i === 0 || i === 3 ? { title: 'Peňaženka – ' + pname(i ? 1 : 0), wallet: 1, help: 'Zadaj, koľko je teraz v tejto peňaženke. Ďalej ju appka upravuje sama: výber z bankomatu ju zvýši, výdavok „v hotovosti“ zníži.' }
+  : { title: 'Sporenie – ' + pname(i === 4 ? 1 : 0), help: 'Zadaj, koľko je v tomto sporení. Oprava sumy nemení to, čo zostáva do výplaty.' };
 let cmode = 0;
-const cashDiff = () => { const v = parseAmt($('#camt').value); return cmode === 0 && v >= 0 ? Math.round((pk[0] - v) * 100) / 100 : 0; };
+const cashDiff = () => { const v = parseAmt($('#camt').value); return CM(cmode).wallet && v >= 0 ? Math.round((pk[cmode] - v) * 100) / 100 : 0; };
 function syncCashDiff() { const d = cashDiff(); $('#cdiffw').hidden = !(d > 0); $('#cdiffv').textContent = eur(d); }
 function openPocket(i) {
   if (!canWrite) return;
-  cmode = i; $('#ctitle').textContent = CM[i].title; $('#chelp').textContent = CM[i].help;
+  cmode = i; $('#ctitle').textContent = CM(i).title; $('#chelp').textContent = CM(i).help;
   $('#camt').value = (Math.round(pk[i] * 100) / 100).toFixed(2).replace('.', ',');
   $('#cdiff').checked = true; syncCashDiff(); $('#cdlg').showModal();
 }
@@ -607,9 +654,9 @@ $('#cform').addEventListener('submit', e => {
   if (d > 0 && $('#cdiff').checked) {
     // The wallet is already set above, so this entry must not move it again.
     const date = ymd(today0()), P = periodOf(today0(), S.payday);
-    db.doc('periods/' + P.key).collection('tx').doc().set({ amount: d, type: 'out', pay: 'cash', cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() }).catch(werr);
+    db.doc('periods/' + P.key).collection('tx').doc().set({ amount: d, type: 'out', pay: 'cash', who: cmode === 3 ? 1 : 0, cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() }).catch(werr);
     toast(`Hotovosť ${eur(v)} · zapísaný výdavok ${eur(d)}`);
-  } else toast(`${CM[cmode].title}: ${eur(v)}`);
+  } else toast(`${CM(cmode).title}: ${eur(v)}`);
 });
 
 let mv = null;
@@ -619,12 +666,15 @@ function openMove(type, id) {
   mv = { type, id, key: curKey, data: t ? { ...t } : null };
   $('#mtitle').textContent = m.dlg; $('#mhelp').textContent = m.help;
   setSrc('#mW', '#mA', '#msrcw', m, t ? viaWallet(t) : m.wDef);
+  setWho('m', t ? (t.who === 1 ? 1 : 0) : mySlot()); syncWhoM();
   $('#mamt').value = t ? String(num(t.amount)).replace('.', ',') : '';
   $('#mnote').value = t ? String(t.note || '') : '';
   $('#mdate').value = t && YMD.test(t.date) ? t.date : ymd(today0());
   $('#mdel').hidden = !id;
   $('#mdlg').showModal();
 }
+function syncWhoM() { const m = mv && MOVE[mv.type]; if (m) showWho('m', !!m.p[2] || $('#mW').checked, !!m.p[2]); }
+for (const el of ['#mW', '#mA']) $(el).addEventListener('change', syncWhoM);
 $('#mcancel').onclick = () => $('#mdlg').close();
 $('#mdel').onclick = () => { $('#mdlg').close(); if (mv && mv.id) delTx(mv.key, mv.id); };
 $('#mform').addEventListener('submit', e => {
@@ -636,6 +686,7 @@ $('#mform').addEventListener('submit', e => {
   if (!YMD.test(date)) { toast('Zadaj dátum'); $('#mdate').focus(); return; }
   const m = MOVE[mv.type], P = periodOf(pYmd(date), S.payday);
   const data = { ...(mv.data || { by: myName(), at: Date.now() }), amount, type: mv.type, cat: m.t, note: $('#mnote').value.trim().slice(0, 120), date, pay: $('#mW').checked ? 'cash' : 'acct' };
+  if (usesWho(data)) data.who = whoOf('m'); else delete data.who;
   $('#mdlg').close();
   if (mv.id) {
     pkAdd(effDiff(data, mv.data));
@@ -648,6 +699,19 @@ $('#mform').addEventListener('submit', e => {
     toast(`${m.t}: ${eur(amount)}`);
   }
 });
+
+/* ---------- people ---------- */
+for (const el of ['#pn0', '#pn1', '#ms0', '#ms1']) $(el).addEventListener('input', () => { peopleDirty = true; });
+for (const el of ['#ms0', '#ms1']) $(el).addEventListener('change', () => { peopleDirty = true; });
+$('#bpeople').onclick = () => {
+  if (!me || !canWrite) return;
+  const names = [$('#pn0').value.trim().slice(0, 20), $('#pn1').value.trim().slice(0, 20)];
+  const slots = { ...people.slots };
+  if (me.uid) slots[me.uid] = $('#ms1').checked ? 1 : 0;
+  peopleDirty = false;
+  db.doc('settings/people').set({ names, slots }).catch(werr);
+  toast('Uložené');
+};
 
 /* ---------- login ---------- */
 function authMsg(err) {

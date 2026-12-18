@@ -119,6 +119,13 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 .pk p{margin-top:6px}
 .pkb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 #pksum{margin-top:10px}
+.pkt{font-weight:800;margin:16px 0 8px}
+.pk2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pk2 .pk{margin-top:0;padding:4px 12px 10px}
+.pk2 .pkv{font-size:21px}
+.pk2 .pkh span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk2+.mute,.pk2+.pkb{margin-top:10px}
+#cashs+.pk{margin-top:16px}
 .empty{color:var(--mute);padding:12px 0}
 .ic{width:44px;height:44px;border:0;background:none;border-radius:22px;display:grid;place-items:center;color:var(--mute);flex:none}
 .ic:active{background:var(--soft)}
