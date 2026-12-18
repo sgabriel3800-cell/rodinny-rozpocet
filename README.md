@@ -53,5 +53,5 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
 | `periods/{RRRR-MM}/skip/{itemId}` | mesačná platba vypnutá v období (neráta sa) |
 | `cash/main` | `cents` – hotovosť v peňaženke v centoch; výber z bankomatu (`type: atm`) ju zvýši, zápis s `pay: cash` zníži |
-| `cash/main`, `cash/main2`, `cash/save`, `cash/save2`, `cash/stash` | `cents` – peňaženka a sporenie prvej a druhej osoby, spoločná odložená hotovosť; zápis s `who: 1` patrí druhej osobe |
+| `cash/main`, `cash/main2`, `cash/save`, `cash/save2`, `cash/stash` | `cents` – peňaženka a sporenie prvej a druhej osoby, spoločná odložená hotovosť; zápis s `who: 1` patrí druhej osobe. Sporenie (`save`/`unsave`) je len evidencia peňazí bokom – nemení rozpočet ani peňaženku |
 | `settings/people` | `names` (mená dvoch osôb), `slots` (uid → 0/1, kto je kto) |
