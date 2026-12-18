@@ -1,5 +1,8 @@
 import { configured, init, db, auth } from './store.js';
 
+// Shown in Nastavenia; keep equal to the number in sw.js VERSION.
+const BUILD = 9;
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NF = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR' });
@@ -154,7 +157,8 @@ function renderTx() {
     const meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
     if (!inc && t.note) meta.push(t.note);
     if (t.by) meta.push(t.by);
-    return `<li><div class="t"><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : ''}">${inc ? '+' : '−'} ${eur(t.amount)}</span>${canWrite ? `<button class="ic" id="d-${esc(id)}" data-del="${esc(id)}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button>` : ''}</li>`;
+    const e = esc(id);
+    return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v${inc ? ' in' : ''}">${inc ? '+' : '−'} ${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" id="te-${e}" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button><button class="ic" id="d-${e}" data-del="${e}" aria-label="Zmazať zápis ${esc(title)}">${IC.del}</button></span>` : ''}</li>`;
   }).join('') : `<li class="empty">${txLoaded ? 'V tomto období zatiaľ nič. Prvý výdavok zapíšeš hore.' : 'Načítavam…'}</li>`;
 }
 
@@ -283,13 +287,10 @@ $('#add').addEventListener('submit', e => {
 
 /* ---------- list actions ---------- */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-del],[data-delitem],[data-edit],[data-add]'); if (!b || !me) return;
-  if (b.dataset.del) {
-    const id = b.dataset.del, t = tx.get(id); if (!t) return;
-    const ref = db.doc(`periods/${curKey}/tx/${id}`), data = { ...t };
-    ref.delete().catch(werr);
-    toast('Zápis zmazaný', 'Späť', () => ref.set(data).catch(werr));
-  } else if (b.dataset.delitem) delItem(b.dataset.delitem);
+  const b = e.target.closest('[data-del],[data-edittx],[data-delitem],[data-edit],[data-add]'); if (!b || !me) return;
+  if (b.dataset.del) delTx(curKey, b.dataset.del);
+  else if (b.dataset.edittx) openTx(b.dataset.edittx);
+  else if (b.dataset.delitem) delItem(b.dataset.delitem);
   else if (b.dataset.edit) openDlg(b.dataset.edit);
   else openDlg(null, b.dataset.add);
 });
@@ -435,6 +436,48 @@ $('#dform').addEventListener('submit', e => {
   db.doc('items/' + id).set(data).catch(werr);
 });
 
+/* ---------- entry dialog ---------- */
+function delTx(key, id) {
+  const t = key === curKey ? tx.get(id) : null; if (!t) return;
+  const ref = db.doc(`periods/${key}/tx/${id}`), data = { ...t };
+  ref.delete().catch(werr);
+  toast('Zápis zmazaný', 'Späť', () => ref.set(data).catch(werr));
+}
+const CATS = [...document.querySelectorAll('input[name=cat]')].map(r => r.value);
+let txEdit = null;
+function syncTxType() { $('#tcatw').hidden = $('#etIn').checked; }
+for (const r of document.querySelectorAll('input[name=ttyp]')) r.addEventListener('change', syncTxType);
+function openTx(id) {
+  const t = tx.get(id); if (!t || !canWrite) return;
+  txEdit = { id, key: curKey, data: { ...t } };
+  const inc = t.type === 'in', cat = String(t.cat || 'Iné');
+  $(inc ? '#etIn' : '#etOut').checked = true;
+  $('#tamt').value = String(num(t.amount)).replace('.', ',');
+  $('#tcat').innerHTML = (CATS.includes(cat) || inc ? CATS : CATS.concat(cat)).map(c => `<option>${esc(c)}</option>`).join('');
+  $('#tcat').value = inc ? 'Iné' : cat;
+  $('#tnote').value = String(t.note || '');
+  $('#tdate').value = YMD.test(t.date) ? t.date : ymd(today0());
+  syncTxType(); $('#tdlg').showModal();
+}
+$('#tcancel').onclick = () => $('#tdlg').close();
+$('#tdel').onclick = () => { $('#tdlg').close(); if (txEdit) delTx(txEdit.key, txEdit.id); };
+$('#tform').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!me || !canWrite || !txEdit) return;
+  const amount = parseAmt($('#tamt').value);
+  if (!(amount > 0)) { toast('Zadaj sumu'); $('#tamt').focus(); return; }
+  const date = $('#tdate').value;
+  if (!YMD.test(date)) { toast('Zadaj dátum'); $('#tdate').focus(); return; }
+  const type = $('#etIn').checked ? 'in' : 'out';
+  const data = { ...txEdit.data, amount, type, cat: type === 'in' ? 'Príjem' : $('#tcat').value || 'Iné', note: $('#tnote').value.trim().slice(0, 120), date };
+  const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday);
+  $('#tdlg').close();
+  // Not awaited, as when adding: works offline too. A new date in another period moves the entry there.
+  db.doc(`periods/${P.key}/tx/${id}`).set(data).catch(werr);
+  if (P.key !== key) { db.doc(`periods/${key}/tx/${id}`).delete().catch(werr); toast(`Presunuté do obdobia ${plabel(P)}`); }
+  else toast('Zápis upravený');
+});
+
 /* ---------- login ---------- */
 function authMsg(err) {
   const c = err && err.code || '';
@@ -469,7 +512,31 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 $('#date').value = ymd(today0());
 syncType(); route();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+/* ---------- updates ---------- */
+$('#ver').textContent = String(BUILD);
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const sw = navigator.serviceWorker, hadCtl = !!sw.controller;
+  let reloading = false;
+  // A new version took over: load it now, unless something is being typed.
+  sw.addEventListener('controllerchange', () => {
+    if (!hadCtl || reloading) return;
+    const a = document.activeElement, busy = $('#dlg').open || $('#tdlg').open || $('#amt').value || $('#imp').value || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (busy) toast('Je pripravená nová verzia appky', 'Načítať', () => location.reload());
+    else { reloading = true; location.reload(); }
+  });
+  sw.register('./sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
+$('#bupd').onclick = async () => {
+  if (!navigator.onLine) { toast('Najprv sa pripoj na internet'); return; }
+  $('#bupd').disabled = true;
+  try {
+    if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (self.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch (e) { console.warn(e); }
+  location.reload();
+};
 
 if (!configured) show('setup');
 else {

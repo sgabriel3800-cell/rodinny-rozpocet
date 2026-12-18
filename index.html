@@ -148,6 +148,10 @@
       <textarea class="in ta" id="imp" rows="4" placeholder="Sem vlož text zálohy" aria-label="Text zálohy na import" autocomplete="off" spellcheck="false"></textarea>
       <button type="button" class="sec" id="bimp">Importovať</button>
 
+      <h2>Aplikácia</h2>
+      <p class="mute">Verzia <b id="ver"></b>. Ak sa novinka neukáže, ťukni na tlačidlo – appka sa načíta znova zo servera. Zápisy ani prihlásenie sa tým nestratia.</p>
+      <button type="button" class="sec" id="bupd">Načítať najnovšiu verziu</button>
+
       <h2>Ikona na ploche</h2>
       <ol class="steps">
         <li>Otvor adresu aplikácie v Safari.</li>
@@ -182,6 +186,26 @@
       <span class="sp"></span>
       <button type="button" class="sec" id="dcancel">Zrušiť</button>
       <button class="pri" id="dsave">Uložiť</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tdlg" aria-labelledby="ttitle">
+  <form id="tform" autocomplete="off">
+    <h2 id="ttitle">Upraviť zápis</h2>
+    <div class="seg" role="radiogroup" aria-label="Typ zápisu">
+      <input type="radio" name="ttyp" id="etOut" value="out"><label for="etOut">Výdavok</label>
+      <input type="radio" name="ttyp" id="etIn" value="in"><label for="etIn">Príjem navyše</label>
+    </div>
+    <label class="field">Suma (€)<input class="in" id="tamt" inputmode="decimal" required></label>
+    <label class="field" id="tcatw">Kategória<select class="in" id="tcat"></select></label>
+    <label class="field">Poznámka<input class="in" id="tnote" maxlength="120" placeholder="nepovinné"></label>
+    <label class="field">Dátum<input class="in" id="tdate" type="date" required></label>
+    <div class="drow">
+      <button type="button" class="danger" id="tdel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Zmazať zápis</button>
+      <span class="sp"></span>
+      <button type="button" class="sec" id="tcancel">Zrušiť</button>
+      <button class="pri" id="tsave">Uložiť</button>
     </div>
   </form>
 </dialog>
