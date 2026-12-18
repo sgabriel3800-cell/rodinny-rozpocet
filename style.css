@@ -133,6 +133,8 @@ label.chk{cursor:pointer}
 .nm{flex:1;font-weight:600}
 .nm small{display:block;color:var(--mute);font-size:13px;font-weight:400}
 li.paid .nm{color:var(--mute)}
+.acts{display:flex;flex:none;margin-right:-8px}
+.acts .ic{width:40px}
 .amt2{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .addi{margin:4px 0 0 44px;min-height:44px;border:0;background:none;color:var(--bluet);font-weight:800;padding:0}
 .grp .note{margin:6px 0 0 44px}

@@ -175,7 +175,7 @@ function renderPlatby(c) {
       const main = chk
         ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
-      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button>` : ''}</li>`;
+      return `<li${p ? ' class="paid"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
     }).join('');
     const foot = g.id === 'rocne' && sum > 0 ? `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}</p>` : '';
     return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
@@ -277,13 +277,14 @@ $('#add').addEventListener('submit', e => {
 
 /* ---------- list actions ---------- */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-del],[data-edit],[data-add]'); if (!b || !me) return;
+  const b = e.target.closest('[data-del],[data-delitem],[data-edit],[data-add]'); if (!b || !me) return;
   if (b.dataset.del) {
     const id = b.dataset.del, t = tx.get(id); if (!t) return;
     const ref = db.doc(`periods/${curKey}/tx/${id}`), data = { ...t };
     ref.delete().catch(werr);
     toast('Zápis zmazaný', 'Späť', () => ref.set(data).catch(werr));
-  } else if (b.dataset.edit) openDlg(b.dataset.edit);
+  } else if (b.dataset.delitem) delItem(b.dataset.delitem);
+  else if (b.dataset.edit) openDlg(b.dataset.edit);
   else openDlg(null, b.dataset.add);
 });
 document.addEventListener('change', e => {
@@ -393,13 +394,13 @@ function openDlg(id, grp) {
 }
 $('#dcancel').onclick = () => $('#dlg').close();
 // One tap deletes; "Späť" in the toast puts the item back under the same id.
-$('#ddel').onclick = () => {
-  const id = editId, it = items.get(id); $('#dlg').close();
-  if (!it) return;
+function delItem(id) {
+  const it = items.get(id); if (!it) return;
   const ref = db.doc('items/' + id), data = { ...it };
   ref.delete().catch(werr);
   toast(`Zmazané: ${String(it.name || 'položka').slice(0, 30)}`, 'Späť', () => ref.set(data).catch(werr));
-};
+}
+$('#ddel').onclick = () => { const id = editId; $('#dlg').close(); delItem(id); };
 $('#dform').addEventListener('submit', e => {
   e.preventDefault();
   if (!me) return;
