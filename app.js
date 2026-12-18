@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 15;
+const BUILD = 16;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +31,8 @@ const nextOf = it => it.next && typeof it.next.from === 'string' && KEY.test(it.
 const amountFor = (it, key) => { const n = nextOf(it); return n && key >= n.from ? num(n.amount) : num(it.amount); };
 const IC = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
-  del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'
 };
 
 let me = null, canWrite = true, noAccess = false;
@@ -224,15 +225,41 @@ function renderCash(c) {
   $('#cashs').textContent = s.length ? s.join(' · ') : 'Výber z bankomatu hotovosť zvýši, výdavok „v hotovosti“ ju zníži.';
 }
 
+const txCmp = (x, y) => String(y[1].date).localeCompare(String(x[1].date)) || num(y[1].at) - num(x[1].at);
+// Expenses by category; a tapped category opens the list of its entries right below it.
+const openCats = new Set();
+const isSpend = t => t.type !== 'in' && t.type !== 'atm' && !MOVE[t.type];
+const zapisy = n => `${n} ${n === 1 ? 'zápis' : n >= 2 && n <= 4 ? 'zápisy' : 'zápisov'}`;
 function renderCats() {
   const m = new Map();
-  for (const t of tx.values()) if (t.type !== 'in' && t.type !== 'atm' && !MOVE[t.type]) { const k = String(t.cat || 'Iné'); m.set(k, (m.get(k) || 0) + num(t.amount)); }
-  const a = [...m].sort((x, y) => y[1] - x[1]), mx = a.length ? a[0][1] || 1 : 1;
+  for (const [id, t] of tx) if (isSpend(t)) {
+    const k = String(t.cat || 'Iné'), g = m.get(k) || { v: 0, l: [] };
+    g.v += num(t.amount); g.l.push([id, t]); m.set(k, g);
+  }
+  for (const k of openCats) if (!m.has(k)) openCats.delete(k);
+  const a = [...m].sort((x, y) => y[1].v - x[1].v), mx = a.length ? a[0][1].v || 1 : 1;
   $('#catsec').hidden = !a.length;
-  $('#cats').innerHTML = a.map(([k, v]) => `<div class="cb"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.max(1, v / mx * 100).toFixed(1)}%"></i></span><b>${eur(v)}</b></div>`).join('');
+  $('#cats').innerHTML = a.map(([k, g], i) => {
+    const o = openCats.has(k), ek = esc(k);
+    return `<button type="button" class="cb" id="cat-${i}" data-cat="${ek}" aria-expanded="${o}" aria-controls="catl-${i}"><span class="cn">${ek}</span><span class="bar"><i style="width:${Math.max(1, g.v / mx * 100).toFixed(1)}%"></i></span><b>${eur(g.v)}</b><span class="chv">${IC.chev}</span></button>`
+      + (o ? `<ul class="txl catl" id="catl-${i}" aria-label="Výdavky ${ek}">${g.l.sort(txCmp).map(catRow).join('')}<li class="cft">${zapisy(g.l.length)}</li></ul>` : '');
+  }).join('');
+}
+function catRow([id, t]) {
+  const d = pYmd(t.date), meta = [`${d.getDate()}. ${d.getMonth() + 1}.`];
+  if (t.pay === 'cash') meta.push('v hotovosti – ' + pname(t.who === 1 ? 1 : 0));
+  if (t.by) meta.push(t.by);
+  const e = esc(id), title = t.note || t.cat || 'Iné';
+  return `<li><div class="t"${canWrite ? ` data-edittx="${e}"` : ''}><b>${esc(title)}</b><small>${meta.map(esc).join(' · ')}</small></div><span class="v">− ${eur(t.amount)}</span>${canWrite ? `<span class="acts"><button class="ic" data-edittx="${e}" aria-label="Upraviť zápis ${esc(title)}">${IC.edit}</button></span>` : ''}</li>`;
+}
+function toggleCat(k) {
+  if (!openCats.delete(k)) openCats.add(k);
+  renderCats();
+  const b = [...document.querySelectorAll('#cats [data-cat]')].find(x => x.dataset.cat === k);
+  if (b) b.focus({ preventScroll: true });
 }
 
-const txSorted = () => [...tx].sort((x, y) => String(y[1].date).localeCompare(String(x[1].date)) || num(y[1].at) - num(x[1].at));
+const txSorted = () => [...tx].sort(txCmp);
 function renderTx() {
   const a = txSorted();
   $('#txl').innerHTML = a.length ? a.map(([id, t]) => {
@@ -405,6 +432,7 @@ $('#add').addEventListener('submit', e => {
 
 /* ---------- list actions ---------- */
 document.addEventListener('click', e => {
+  const cb = e.target.closest('[data-cat]'); if (cb) { toggleCat(cb.dataset.cat); return; }
   const b = e.target.closest('[data-del],[data-edittx],[data-move],[data-delitem],[data-edit],[data-add]'); if (!b || !me) return;
   if (b.dataset.del) delTx(curKey, b.dataset.del);
   else if (b.dataset.move) openMove(b.dataset.move);
