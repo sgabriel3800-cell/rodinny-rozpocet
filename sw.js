@@ -1,5 +1,5 @@
 // Keeps the app working offline. Bump VERSION (and BUILD in app.js) whenever any app file changes.
-const VERSION = 'rozpocet-v20';
+const VERSION = 'rozpocet-v21';
 const FILES = [
   './', './index.html', './style.css', './app.js', './store.js', './firebase-config.js',
   './vendor/firebase.js', './manifest.webmanifest',

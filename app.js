@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 20;
+const BUILD = 21;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -312,6 +312,8 @@ function renderCats() {
   for (const k of openCats) if (!m.has(k)) openCats.delete(k);
   const a = [...m].sort((x, y) => y[1].v - x[1].v), mx = a.length ? a[0][1].v || 1 : 1;
   $('#catsec').hidden = !a.length;
+  const kn = a.length, kat = kn === 1 ? 'kategória' : kn >= 2 && kn <= 4 ? 'kategórie' : 'kategórií';
+  $('#catmini').textContent = kn ? `Najviac ${a[0][0]} ${eur(a[0][1].v)} · ${kn} ${kat}` : '';
   $('#cats').innerHTML = a.map(([k, g], i) => {
     const o = openCats.has(k), ek = esc(k);
     return `<button type="button" class="cb" id="cat-${i}" data-cat="${ek}" aria-expanded="${o}" aria-controls="catl-${i}"><span class="cn">${ek}</span><span class="bar"><i style="width:${Math.max(1, g.v / mx * 100).toFixed(1)}%"></i></span><b>${eur(g.v)}</b><span class="chv">${IC.chev}</span></button>`
