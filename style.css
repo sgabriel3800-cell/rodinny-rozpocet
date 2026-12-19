@@ -134,6 +134,7 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 .pkb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 #pksum{margin-top:10px}
 .pkt{font-weight:800;margin:16px 0 8px}
+.pknow{font-size:14px;margin-top:4px}
 .pk2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .pk2 .pk{margin-top:0;padding:4px 12px 10px}
 .pk2 .pkv{font-size:21px}

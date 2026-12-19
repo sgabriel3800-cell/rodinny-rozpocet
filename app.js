@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 17;
+const BUILD = 18;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -266,7 +266,8 @@ function renderEq(c) {
 }
 
 function renderCash(c) {
-  $('#cashsec').hidden = off !== 0;
+  // Balances are as of today whatever period is shown; moves are filed by their date.
+  $('#pknow').hidden = off === 0;
   pk.forEach((v, i) => { const el = $('#pk' + i); el.textContent = pkLoaded ? eur(v) : '…'; el.classList.toggle('neg', v < 0); $('#bpk' + i).hidden = !canWrite; });
   for (const b of document.querySelectorAll('[data-move]')) b.hidden = !canWrite;
   const hot = pk[0] + pk[3] + pk[1];
@@ -741,7 +742,7 @@ $('#cform').addEventListener('submit', e => {
     // The wallet is already set above, so this entry must not move it again.
     const date = ymd(today0()), P = periodOf(today0(), S.payday);
     db.doc('periods/' + P.key).collection('tx').doc().set({ amount: d, type: 'out', pay: 'cash', who: cmode === 3 ? 1 : 0, cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() }).catch(werr);
-    toast(`Hotovosť ${eur(v)} · zapísaný výdavok ${eur(d)}`);
+    toast(`Hotovosť ${eur(v)} · zapísaný výdavok ${eur(d)}${P.key === curKey ? '' : ' do obdobia ' + plabel(P)}`);
   } else toast(`${CM(cmode).title}: ${eur(v)}`);
 });
 
@@ -787,7 +788,7 @@ $('#mform').addEventListener('submit', e => {
   } else {
     db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
     pkAdd(effs(data));
-    toast(`${m.t}: ${eur(amount)}`);
+    toast(P.key === curKey ? `${m.t}: ${eur(amount)}` : `${m.t}: ${eur(amount)} · zapísané do obdobia ${plabel(P)}`);
   }
 });
 
