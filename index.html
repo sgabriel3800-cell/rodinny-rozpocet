@@ -103,7 +103,8 @@
       </form>
 
       <section class="blk" id="cashsec">
-        <h2>Hotovosť a úspory</h2>
+        <h2><button type="button" class="foldb" id="cashfold" data-fold="cash" aria-expanded="true" aria-controls="cashbody"><span class="ft">Hotovosť a úspory<small id="cashmini"></small></span><span class="chv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></h2>
+        <div id="cashbody">
         <p class="mute pknow" id="pknow" hidden>Stav k dnešku – peňaženky a sporenie sa neviažu na obdobie.</p>
         <p class="pkt">Peňaženky</p>
         <div class="pk2">
@@ -123,6 +124,7 @@
         </div>
         <div class="pkb"><button type="button" class="sec" id="mv-save" data-move="save">+ Vložiť</button><button type="button" class="sec" id="mv-unsave" data-move="unsave">− Vybrať</button></div>
         <p class="mute small" id="pksum"></p>
+        </div>
       </section>
 
       <section class="blk">

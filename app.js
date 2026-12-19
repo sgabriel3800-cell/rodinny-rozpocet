@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 18;
+const BUILD = 19;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -272,10 +272,29 @@ function renderCash(c) {
   for (const b of document.querySelectorAll('[data-move]')) b.hidden = !canWrite;
   const hot = pk[0] + pk[3] + pk[1];
   $('#pksum').textContent = pkLoaded ? `Hotovosť spolu ${eur(hot)} · aj so sporením ${eur(hot + pk[2] + pk[4])}` : '';
+  $('#cashmini').textContent = pkLoaded ? `Hotovosť ${eur(hot)} · Sporenie ${eur(pk[2] + pk[4])}` : '';
   const s = [];
   if (c.atm > 0) s.push(`Výbery z bankomatu v tomto období ${eur(c.atm)}`);
   if (c.cashOut > 0) s.push(`minuté v hotovosti ${eur(c.cashOut)}`);
   $('#cashs').textContent = s.length ? s.join(' · ') : 'Výber z bankomatu hotovosť zvýši, výdavok „v hotovosti“ ju zníži.';
+}
+
+// A section heading that folds the section into a bar; each phone remembers its own choice.
+const FOLD = 'rozpocet.fold.';
+function setFold(b, open) {
+  b.setAttribute('aria-expanded', String(open));
+  $('#' + b.getAttribute('aria-controls')).hidden = !open;
+  b.closest('.blk').classList.toggle('folded', !open);
+}
+for (const b of document.querySelectorAll('[data-fold]')) {
+  let open = true;
+  try { open = localStorage.getItem(FOLD + b.dataset.fold) !== '0'; } catch { /* storage off: start open */ }
+  setFold(b, open);
+  b.addEventListener('click', () => {
+    const o = b.getAttribute('aria-expanded') !== 'true';
+    setFold(b, o);
+    try { localStorage.setItem(FOLD + b.dataset.fold, o ? '1' : '0'); } catch { /* not remembered */ }
+  });
 }
 
 const txCmp = (x, y) => String(y[1].date).localeCompare(String(x[1].date)) || num(y[1].at) - num(x[1].at);
