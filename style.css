@@ -94,7 +94,7 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 .pri:disabled,fieldset:disabled .pri{opacity:.5;cursor:default}
 
 .blk{margin:36px 0}
-.h2row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.txtools{display:flex;justify-content:flex-end;margin-top:10px}
 .sbar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--soft);margin:16px 0 6px}
 .sbar i{display:block;height:100%;transition:width .4s}
 .eq,.txl,.line{list-style:none;margin:0;padding:0}

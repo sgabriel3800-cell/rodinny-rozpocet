@@ -128,9 +128,11 @@
       </section>
 
       <section class="blk">
-        <h2>Rozpočet obdobia</h2>
+        <h2><button type="button" class="foldb" id="eqfold" data-fold="eq" aria-expanded="true" aria-controls="eqbody"><span class="ft">Rozpočet obdobia<small id="eqmini"></small></span><span class="chv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></h2>
+        <div id="eqbody">
         <div class="sbar" id="sbar"></div>
         <ul class="eq" id="eq"></ul>
+        </div>
       </section>
 
       <section class="blk" id="catsec" hidden>
@@ -139,8 +141,11 @@
       </section>
 
       <section class="blk">
-        <div class="h2row"><h2>Zápisy</h2><button class="ghost" id="copy">Kopírovať do Excelu</button></div>
+        <h2><button type="button" class="foldb" id="txfold" data-fold="tx" aria-expanded="true" aria-controls="txbody"><span class="ft">Zápisy<small id="txmini"></small></span><span class="chv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></h2>
+        <div id="txbody">
+        <div class="txtools"><button class="ghost" id="copy">Kopírovať do Excelu</button></div>
         <ul class="txl" id="txl"></ul>
+        </div>
       </section>
     </div>
   </section>

@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 19;
+const BUILD = 20;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -261,6 +261,7 @@ function renderEq(c) {
     { l: 'Odložené bokom', v: c.aside, c: 'var(--save)', s: '−' }].filter((r, i) => i === 0 || r.all || r.v > 0);
   $('#eq').innerHTML = rows.map(r => `<li><i class="dot" style="background:${r.c}"></i><span>${r.l}</span><b>${r.s} ${eur(r.v)}</b></li>`).join('')
     + `<li class="tot"><i class="dot" style="border:3px solid var(--blue)"></i><span>Zostáva</span><b>${eur(c.left)}</b></li>`;
+  $('#eqmini').textContent = itemsLoaded ? `Príjmy ${eur(c.inc + c.back)} · Zostáva ${eur(c.left)}` : '';
   const out = rows.slice(1).filter(r => !r.in), tot = Math.max(c.inc + c.back, out.reduce((a, r) => a + r.v, 0)) || 1;
   $('#sbar').innerHTML = out.map(r => `<i style="width:${(r.v / tot * 100).toFixed(2)}%;background:${r.c}"></i>`).join('');
 }
@@ -333,7 +334,8 @@ function toggleCat(k) {
 
 const txSorted = () => [...tx].sort(txCmp);
 function renderTx() {
-  const a = txSorted();
+  const a = txSorted(), spent = a.reduce((s, [, t]) => s + (isSpend(t) ? num(t.amount) : 0), 0);
+  $('#txmini').textContent = !txLoaded ? '' : a.length ? `${zapisy(a.length)} · bežné výdavky ${eur(spent)}` : 'V tomto období zatiaľ nič';
   $('#txl').innerHTML = a.length ? a.map(([id, t]) => {
     const d = pYmd(t.date), mv = MOVE[t.type], inc = t.type === 'in', atm = t.type === 'atm', plus = inc || (mv && mv.b > 0), bare = atm || (mv && !mv.b);
     const title = mv ? mv.t : inc ? (t.note || 'Príjem') : atm ? ATM : (t.cat || 'Iné');
