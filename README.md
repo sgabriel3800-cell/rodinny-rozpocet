@@ -47,7 +47,7 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 
 | Cesta | Obsah |
 |---|---|
-| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia |
+| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie |
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
@@ -55,3 +55,4 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 | `cash/main` | `cents` – hotovosť v peňaženke v centoch; výber z bankomatu (`type: atm`) ju zvýši, zápis s `pay: cash` zníži |
 | `cash/main`, `cash/main2`, `cash/save`, `cash/save2`, `cash/stash` | `cents` – peňaženka a sporenie prvej a druhej osoby, spoločná odložená hotovosť; zápis s `who: 1` patrí druhej osobe. Sporenie (`save`/`unsave`) je len evidencia peňazí bokom – nemení rozpočet ani peňaženku |
 | `settings/people` | `names` (mená dvoch osôb), `slots` (uid → 0/1, kto je kto) |
+| `trash/{id}` | zmazaná položka alebo zápis na 30 dní: `path`, `data`, `kind` (`item`/`tx`), `label`, `by`, `at`; obnovenie vráti `data` na `path` |

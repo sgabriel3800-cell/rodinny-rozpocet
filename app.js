@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 21;
+const BUILD = 24;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,8 +27,16 @@ const GR = [
 const grpOf = it => GR.some(g => g.id === it.group) ? it.group : 'nutne';
 const KEY = /^\d{4}-\d{2}$/;
 const nextOf = it => it.next && typeof it.next.from === 'string' && KEY.test(it.next.from) && isFinite(+it.next.amount) ? it.next : null;
-// Sum of an item in the period with key YYYY-MM: the planned new amount applies from its period on.
-const amountFor = (it, key) => { const n = nextOf(it); return n && key >= n.from ? num(n.amount) : num(it.amount); };
+// Sum of an item in the period with key YYYY-MM: an amount set for that one period wins; otherwise the
+// planned new amount applies from its period on, and the usual amount before it.
+const perOf = it => {
+  const o = it && it.per, r = {};
+  if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (KEY.test(k) && v !== null && v !== '' && isFinite(+v) && +v >= 0) r[k] = num(v);
+  return r;
+};
+const baseFor = (it, key) => { const n = nextOf(it); return n && key >= n.from ? num(n.amount) : num(it.amount); };
+const hasPer = (it, key) => Object.hasOwn(perOf(it), key);
+const amountFor = (it, key) => { const p = perOf(it); return Object.hasOwn(p, key) ? p[key] : baseFor(it, key); };
 const IC = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -94,7 +102,96 @@ function nameWho() {
 const effNeg = t => effs(t).map(v => -v);
 const effDiff = (n, o) => { const b = effs(o); return effs(n).map((v, i) => v - b[i]); };
 function pkAdd(d) {
-  d.forEach((v, i) => { const c = Math.round(v * 100); if (c) db.doc('cash/' + PK[i]).bump('cents', c, { by: myName(), at: Date.now() }).catch(werr); });
+  d.forEach((v, i) => { const c = Math.round(v * 100); if (c) W.bump('cash/' + PK[i], 'cents', c, { by: myName(), at: Date.now() }); });
+}
+
+/* ---------- undo ---------- */
+// Each change made on this phone is kept as one step (the last 20, for 7 days) with what every document it
+// touched held before, so "Späť" can put it back. Pocket amounts are undone by the opposite bump, so what the
+// other phone did to them meanwhile stays.
+let undoRec = null, lastSet = null, lastPeople = null;
+const UNDO_MAX = 20, UNDO_DAYS = 7;
+const clone = v => v == null ? null : JSON.parse(JSON.stringify(v));
+function prevOf(path) {
+  const s = path.split('/');
+  if (s[0] === 'items' && s.length === 2) return clone(items.get(s[1]));
+  if (s[0] === 'trash' && s.length === 2) return clone(trash.get(s[1]));
+  if (s[0] === 'cash' && s.length === 2) { const i = PK.indexOf(s[1]); return i < 0 ? undefined : { cents: Math.round(pk[i] * 100) }; }
+  if (path === 'settings/main') return clone(lastSet);
+  if (path === 'settings/people') return clone(lastPeople);
+  if (s[0] === 'periods' && s.length === 4) {
+    // Only the shown period is loaded; what is written into another one is a new document there.
+    if (s[1] !== curKey) return null;
+    const m = s[2] === 'tx' ? tx : s[2] === 'paid' ? paid : s[2] === 'skip' ? skip : null;
+    return m ? clone(m.get(s[3])) : undefined;
+  }
+  return undefined;
+}
+function rec(path) {
+  if (!undoRec || undoRec.some(o => o.p === path)) return;
+  const prev = prevOf(path);
+  if (prev !== undefined) undoRec.push({ p: path, prev });
+}
+// Writes that "Späť" can undo.
+const W = {
+  set(path, data) { rec(path); db.doc(path).set(data).catch(werr); },
+  del(path) { rec(path); db.doc(path).delete().catch(werr); },
+  bump(path, field, n, extra) { if (undoRec) undoRec.push({ b: path, f: field, n }); db.doc(path).bump(field, n, extra).catch(werr); },
+  batch(ops) { for (const o of ops) rec(o[1]); db.batch(ops).catch(werr); },
+};
+const undoKey = () => 'rozpocet.undo.' + ((me && me.uid) || '');
+function undoList() {
+  let a = [];
+  try { a = JSON.parse(localStorage.getItem(undoKey()) || '[]'); } catch { a = []; }
+  const old = Date.now() - UNDO_DAYS * 864e5;
+  return Array.isArray(a) ? a.filter(x => x && Array.isArray(x.ops) && num(x.at) > old) : [];
+}
+function undoSave(a) {
+  try { localStorage.setItem(undoKey(), JSON.stringify(a.slice(-UNDO_MAX))); } catch { /* not kept */ }
+  renderUndo();
+}
+// Runs fn, which writes through W, and keeps what it changed as one step. Returns the step's id.
+function act(label, fn) {
+  undoRec = [];
+  let ops;
+  try { fn(); } finally { ops = undoRec; undoRec = null; }
+  if (!ops.length) return '';
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a = undoList();
+  a.push({ id, label: String(label).slice(0, 60), at: Date.now(), ops });
+  undoSave(a);
+  return id;
+}
+// Puts back what the ops changed and returns the ops that would redo them.
+function revert(ops) {
+  undoRec = [];
+  try {
+    const sets = [];
+    for (const o of ops.slice().reverse()) {
+      if (o.b) W.bump(o.b, o.f, -o.n, { by: myName(), at: Date.now() });
+      else sets.push(o.prev === null ? ['del', o.p] : ['set', o.p, o.prev]);
+    }
+    if (sets.length) W.batch(sets);
+    return undoRec;
+  } finally { undoRec = null; }
+}
+// Undoes the last step, or the step with this id (the "Späť" of a toast).
+function undo(id) {
+  if (!me || !canWrite) return;
+  const a = undoList(), i = id ? a.findIndex(x => x.id === id) : a.length - 1;
+  if (i < 0) { renderUndo(); return; }
+  const [step] = a.splice(i, 1);
+  undoSave(a);
+  const inv = revert(step.ops);
+  toast('Vrátené: ' + step.label, 'Znova', () => {
+    const b = undoList();
+    b.push({ ...step, at: Date.now(), ops: revert(inv) });
+    undoSave(b); toast('Znova: ' + step.label);
+  });
+}
+function renderUndo() {
+  const a = me && canWrite ? undoList() : [], b = $('#undo');
+  b.hidden = !a.length;
+  if (a.length) b.setAttribute('aria-label', 'Späť: ' + a[a.length - 1].label);
 }
 let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false;
 let items = new Map(), tx = new Map(), paid = new Map(), skip = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, unSkip = null, subs = [], timer = 0;
@@ -128,7 +225,7 @@ function toast(msg, act, fn) {
   const t = $('#toast'), b = $('#tact');
   $('#tmsg').textContent = msg; b.hidden = !act; b.textContent = act || '';
   b.onclick = () => { t.hidden = true; fn && fn(); };
-  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, act ? 6000 : 3000);
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, act ? 10000 : 3000);
 }
 function werr(e) {
   console.warn(e);
@@ -182,13 +279,13 @@ function renderCalc() {
   const txOf = f => [...tx].filter(([, x]) => f(x)).sort(txCmp);
   // Income: the regular income items and extra income entered in the period.
   grp('Príjmy', c.inc, '+', 'var(--blue)');
-  for (const [, it, a] of by.prijem) row(it.name, a);
+  for (const [, it, a] of by.prijem) row(it.name, a, hasPer(it, vk) ? 'suma len pre toto obdobie' : '');
   for (const [, x] of txOf(x => x.type === 'in')) row(x.note || 'Príjem navyše', num(x.amount), 'príjem navyše · ' + d(x.date));
   if (c.back > 0) { grp('Zobraté z odložených', c.back, '+', 'var(--save)'); for (const [, x] of txOf(x => MOVE[x.type] && MOVE[x.type].b > 0)) row(x.note || 'Zobraté z odložených', num(x.amount), d(x.date)); }
   for (const g of GR.filter(g => monthly(g.id))) {
     if (!(c.g[g.id] > 0)) continue;
     grp(g.name, c.g[g.id], '−', g.c);
-    for (const [id, it, a] of by[g.id]) row(it.name, a, paid.has(id) ? '✓ zaplatené' : '');
+    for (const [id, it, a] of by[g.id]) row(it.name, a, [paid.has(id) ? '✓ zaplatené' : '', hasPer(it, vk) ? 'suma len pre toto obdobie' : ''].filter(Boolean).join(' · '));
   }
   const yp = by.rocne.filter(([id]) => paid.has(id)), yu = by.rocne.filter(([id]) => !paid.has(id));
   if (c.yearPaid > 0) { grp('Ročné platby zaplatené teraz', c.yearPaid, '−', 'var(--grey)'); for (const [, it, a] of yp) row(it.name, a, 'celá suma z tohto obdobia'); }
@@ -371,7 +468,8 @@ function renderPlatby(c) {
       const sub = g.id === 'rocne'
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
-      const nx = nextOf(it), chg = nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '';
+      const nx = nextOf(it), chg = (hasPer(it, P.key) ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
+        + (nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '');
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
       const main = chk
         ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
@@ -401,7 +499,7 @@ function render() {
   if (!me) return;
   const a = document.activeElement && document.activeElement.id;
   const c = calc();
-  renderHero(c); renderCash(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet();
+  renderHero(c); renderCash(c); renderEq(c); renderCats(); renderTx(); renderPlatby(c); renderSet(); renderTrash(); renderUndo();
   if ($('#xdlg').open) renderCalc();
   $('#addfs').disabled = !canWrite;
   $('#ro').hidden = canWrite;
@@ -440,6 +538,7 @@ function startData() {
   subs.push(db.doc('settings/main').onSnapshot(s => {
     if (s.exists) {
       const d = s.data(), p = Math.min(28, Math.max(1, Math.round(num(d.payday)) || 15)), ch = p !== S.payday;
+      lastSet = d;
       S = { payday: p, reserve: d.reserve !== false };
       if (ch) subPeriod();
     }
@@ -448,6 +547,7 @@ function startData() {
   }, rerr));
   subs.push(db.doc('settings/people').onSnapshot(s => {
     const d = s.exists ? s.data() : {};
+    lastPeople = s.exists ? d : null;
     people = { names: Array.isArray(d.names) ? d.names : ['', ''], slots: d.slots && typeof d.slots === 'object' ? d.slots : {} };
     nameWho();
     if (!peopleLoaded) { peopleLoaded = true; setWho('add', mySlot()); syncType(); }
@@ -458,6 +558,17 @@ function startData() {
     pk = PK.map(k => m.has(k) ? num(m.get(k).cents) / 100 : 0);
     if (!s.metadata.fromCache || s.size) pkLoaded = true;
     render();
+  }, rerr));
+  subs.push(db.collection('trash').onSnapshot(s => {
+    const old = Date.now() - TRASH_DAYS * 864e5;
+    trash = new Map();
+    for (const d of s.docs) {
+      const r = d.data();
+      if (!r || typeof r.path !== 'string' || !r.data) continue;
+      if (num(r.at) < old) { if (canWrite && !s.metadata.fromCache) db.doc('trash/' + d.id).delete().catch(() => {}); continue; }
+      trash.set(d.id, r);
+    }
+    renderTrash();
   }, rerr));
   subPeriod();
 }
@@ -500,8 +611,8 @@ $('#add').addEventListener('submit', e => {
   if (type !== 'atm' && $('#cash').checked) data.pay = 'cash';
   if (usesWho(data)) data.who = whoOf('add');
   // Not awaited: offline, Firestore keeps the write and sends it later; the list updates at once.
-  db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
-  pkAdd(effs(data));
+  const ref = db.doc('periods/' + P.key).collection('tx').doc();
+  act(`Zápis ${eur(amount)}`, () => { W.set(ref.path, data); pkAdd(effs(data)); });
   $('#amt').value = ''; $('#note').value = ''; $('#date').value = ymd(today0()); $('#cash').checked = false; setWho('add', mySlot()); syncType();
   if (document.activeElement) document.activeElement.blur();
   toast(P.key === curKey ? `Zapísané: ${eur(amount)}` : `Zapísané do obdobia ${plabel(P)}`);
@@ -520,8 +631,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const id = e.target.dataset && e.target.dataset.paid; if (!id || !me) return;
-  const ref = db.doc(`periods/${curKey}/paid/${id}`);
-  (e.target.checked ? ref.set({ by: myName(), at: Date.now() }) : ref.delete()).catch(werr);
+  const path = `periods/${curKey}/paid/${id}`, on = e.target.checked, it = items.get(id);
+  act((on ? 'Odškrtnuté: ' : 'Zrušené odškrtnutie: ') + (it ? it.name : 'platba'), () => on ? W.set(path, { by: myName(), at: Date.now() }) : W.del(path));
 });
 
 $('#prev').onclick = () => { off--; subPeriod(); render(); };
@@ -537,7 +648,7 @@ $('#copy').onclick = async () => {
 
 /* ---------- settings ---------- */
 $('#payday').innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">${i + 1}. deň v mesiaci</option>`).join('');
-const saveSet = () => { if (!setLoaded || !me) return; db.doc('settings/main').set({ payday: S.payday, reserve: S.reserve }).catch(werr); };
+const saveSet = () => { if (!setLoaded || !me) return; act('Zmena nastavení', () => W.set('settings/main', { payday: S.payday, reserve: S.reserve })); };
 $('#payday').onchange = e => { S = { ...S, payday: +e.target.value }; off = 0; subPeriod(); render(); saveSet(); };
 $('#reserve').onchange = e => { S = { ...S, reserve: e.target.checked }; render(); saveSet(); };
 
@@ -555,7 +666,7 @@ $('#blogout').onclick = () => {
 
 function exportData() {
   const it = {};
-  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null };
+  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null, per: Object.keys(perOf(v)).length ? perOf(v) : null };
   return JSON.stringify({ rozpocet: 1, settings: { payday: S.payday, reserve: S.reserve }, items: it });
 }
 $('#bexp').onclick = async () => {
@@ -575,7 +686,8 @@ function parseImport(o) {
     const m = Math.round(num(v.month));
     const na = v.next ? parseAmt(v.next.amount) : NaN;
     const next = v.next && typeof v.next.from === 'string' && KEY.test(v.next.from) && na >= 0 ? { amount: na, from: v.next.from } : null;
-    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next }]);
+    const per = perOf(v);
+    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next, per: Object.keys(per).length ? per : null }]);
   }
   if (o.settings && typeof o.settings === 'object') {
     const p = Math.round(num(o.settings.payday));
@@ -615,9 +727,25 @@ $('#bimp').onclick = () => {
 /* ---------- item dialog ---------- */
 $('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
 $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
-let editId = null, editKey = '';
-const syncMonth = () => { $('#dmw').hidden = $('#dgrp').value !== 'rocne'; $('#dcntw').hidden = !editId || !monthly($('#dgrp').value); };
+let editId = null, editKey = '', perDirty = false, perHad = false;
+const fmtAmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
+const syncMonth = () => {
+  const g = $('#dgrp').value;
+  $('#dmw').hidden = g !== 'rocne'; $('#dcntw').hidden = !editId || !monthly(g);
+  // The amount for the shown period alone: any item paid or received monthly, and only while it counts.
+  $('#dpw').hidden = !editId || g === 'rocne' || (monthly(g) && !$('#dcount').checked);
+};
 $('#dgrp').onchange = syncMonth;
+$('#dcount').addEventListener('change', syncMonth);
+// Until the period amount is typed in, it follows the usual amount (and a planned change that applies then).
+function syncPer() {
+  if (perDirty || perHad) return;
+  const nv = $('#dnext').value.trim(), use = nv && editKey >= $('#dfrom').value, v = parseAmt(use ? nv : $('#damt').value);
+  if (v >= 0) $('#dpamt').value = fmtAmt(v);
+}
+$('#dpamt').addEventListener('input', () => { perDirty = true; });
+for (const el of ['#damt', '#dnext']) $(el).addEventListener('input', syncPer);
+$('#dfrom').addEventListener('change', syncPer);
 function fillFrom(sel) {
   const c = periodOf(today0(), S.payday), opts = [];
   for (let i = 0; i < 25; i++) { const P = periodOf(new Date(c.start.getFullYear(), c.start.getMonth() + i, S.payday), S.payday); opts.push(P.key); }
@@ -638,17 +766,35 @@ function openDlg(id, grp) {
   fillFrom(nx ? nx.from : '');
   $('#dchg').open = !!nx;
   $('#ddel').hidden = !id;
-  editKey = curKey; $('#dper').textContent = plabel(viewP());
+  editKey = curKey; $('#dper').textContent = $('#dper2').textContent = plabel(viewP());
   $('#dcount').checked = !(id && skip.has(id));
+  perDirty = false; perHad = !!(it && hasPer(it, editKey));
+  $('#dpamt').value = it ? fmtAmt(amountFor(it, editKey)) : '';
   syncMonth(); $('#dlg').showModal();
 }
 $('#dcancel').onclick = () => $('#dlg').close();
 // One tap deletes; "Späť" in the toast puts the item back under the same id.
+/* ---------- deleting and undo ---------- */
+// A deleted item or entry goes to trash/ for 30 days, so either phone can put it back: right away with "Späť"
+// in the toast, or later from "Nedávno zmazané".
+const TRASH_DAYS = 30;
+let trash = new Map();
+function toTrash(path, data, kind, label) {
+  const tid = db.collection('trash').doc().id;
+  W.batch([['set', 'trash/' + tid, { path, data, kind, label: String(label).slice(0, 80), by: myName(), at: Date.now() }], ['del', path]]);
+}
+function restore(tid) {
+  const r = trash.get(tid); if (!r || !canWrite) return;
+  const label = String(r.label || '').slice(0, 40);
+  act('Obnovené: ' + label, () => { W.batch([['set', r.path, r.data], ['del', 'trash/' + tid]]); if (r.kind === 'tx') pkAdd(effs(r.data)); });
+  toast('Obnovené: ' + label);
+}
+const txLabel = t => { const mv = MOVE[t.type]; return (mv ? mv.t : t.type === 'in' ? (t.note || 'Príjem') : t.type === 'atm' ? ATM : (t.cat || 'Iné')) + (t.note && t.type !== 'in' ? ' · ' + t.note : ''); };
 function delItem(id) {
   const it = items.get(id); if (!it) return;
-  const ref = db.doc('items/' + id), data = { ...it };
-  ref.delete().catch(werr);
-  toast(`Zmazané: ${String(it.name || 'položka').slice(0, 30)}`, 'Späť', () => ref.set(data).catch(werr));
+  const name = String(it.name || 'položka');
+  const sid = act('Zmazané: ' + name, () => toTrash('items/' + id, { ...it }, 'item', name));
+  toast(`Zmazané: ${name.slice(0, 30)}`, 'Späť', () => undo(sid));
 }
 $('#ddel').onclick = () => { const id = editId; $('#dlg').close(); delItem(id); };
 $('#dform').addEventListener('submit', e => {
@@ -662,24 +808,48 @@ $('#dform').addEventListener('submit', e => {
   if (nv && !(na >= 0)) { toast('Zadaj platnú novú sumu'); $('#dnext').focus(); return; }
   const next = nv ? { amount: na, from: $('#dfrom').value } : null;
   const id = editId || db.collection('items').doc().id, prev = editId ? items.get(editId) : null;
-  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, order: prev ? num(prev.order) : Date.now() };
-  $('#dlg').close();
-  db.doc('items/' + id).set(data).catch(werr);
-  if (editId && editKey) {
-    const ref = db.doc(`periods/${editKey}/skip/${id}`), was = editKey === curKey && skip.has(id);
-    const want = monthly(group) && !$('#dcount').checked;
-    if (want && !was) ref.set({ by: myName(), at: Date.now() }).catch(werr);
-    else if (!want && was) ref.delete().catch(werr);
+  const per = group === 'rocne' ? {} : perOf(prev);
+  if (editId && editKey && !$('#dpw').hidden && perDirty) {
+    const pt = $('#dpamt').value.trim(), pv = parseAmt(pt);
+    if (pt && !(pv >= 0)) { toast('Zadaj platnú sumu pre toto obdobie'); $('#dpamt').focus(); return; }
+    // Empty or the same as the usual amount: the period goes back to the usual amount.
+    if (!pt || pv === (next && editKey >= next.from ? next.amount : amount)) delete per[editKey]; else per[editKey] = pv;
   }
+  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
+  $('#dlg').close();
+  act((editId ? 'Úprava: ' : 'Nová položka: ') + name, () => {
+    W.set('items/' + id, data);
+    if (editId && editKey) {
+      const path = `periods/${editKey}/skip/${id}`, was = editKey === curKey && skip.has(id);
+      const want = monthly(group) && !$('#dcount').checked;
+      if (want && !was) W.set(path, { by: myName(), at: Date.now() });
+      else if (!want && was) W.del(path);
+    }
+  });
 });
 
 /* ---------- entry dialog ---------- */
 function delTx(key, id) {
   const t = key === curKey ? tx.get(id) : null; if (!t) return;
-  const ref = db.doc(`periods/${key}/tx/${id}`), data = { ...t };
-  ref.delete().catch(werr); pkAdd(effNeg(data));
-  toast('Zápis zmazaný', 'Späť', () => { ref.set(data).catch(werr); pkAdd(effs(data)); });
+  const path = `periods/${key}/tx/${id}`, label = txLabel(t);
+  const sid = act('Zmazaný zápis: ' + label, () => { toTrash(path, { ...t }, 'tx', label); pkAdd(effNeg(t)); });
+  toast('Zápis zmazaný', 'Späť', () => undo(sid));
 }
+function renderTrash() {
+  const n = trash.size;
+  for (const b of document.querySelectorAll('[data-trash]')) { b.hidden = !n; b.textContent = `Nedávno zmazané (${n})`; }
+  if (!$('#rdlg').open) return;
+  const a = [...trash].sort((x, y) => num(y[1].at) - num(x[1].at));
+  $('#rl').innerHTML = a.length ? a.map(([tid, r]) => {
+    const d = r.data || {}, w = new Date(num(r.at)), when = ymd(w) === ymd(new Date()) ? `dnes ${pad(w.getHours())}:${pad(w.getMinutes())}` : `${w.getDate()}. ${w.getMonth() + 1}.`;
+    const what = r.kind === 'tx' ? `zápis ${YMD.test(d.date) ? pYmd(d.date).getDate() + '. ' + (pYmd(d.date).getMonth() + 1) + '.' : ''}` : 'pravidelná platba';
+    return `<li><div class="t"><b>${esc(r.label || '')}</b><small>${esc([what, `zmazané ${when}`, r.by].filter(Boolean).join(' · '))}</small></div><span class="v">${eur(num(d.amount))}</span>${canWrite ? `<button type="button" class="ghost rbtn" data-restore="${esc(tid)}">Obnoviť</button>` : ''}</li>`;
+  }).join('') : '<li class="empty">Nič nie je zmazané.</li>';
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-trash]')) { renderTrash(); $('#rdlg').showModal(); renderTrash(); return; }
+  const r = e.target.closest('[data-restore]'); if (r && me) restore(r.dataset.restore);
+});
 const CATS = [...document.querySelectorAll('input[name=cat]')].map(r => r.value);
 let txEdit = null;
 const TT = [['out', 'Výdavok'], ['in', 'Príjem navyše'], ['atm', 'Výber z bankomatu'], ['save', 'Do sporenia'], ['unsave', 'Zo sporenia'], ['stash', 'Odložené bokom'], ['unstash', 'Zobraté z odložených']];
@@ -728,13 +898,15 @@ $('#tform').addEventListener('submit', e => {
   else if (m) { if (!(m === MOVE[txEdit.data.type] && txEdit.data.pay === 'cash')) delete data.pay; }
   else if (type !== 'atm' && $('#tcash').checked) data.pay = 'cash'; else delete data.pay;
   if (usesWho(data)) data.who = whoOf('t'); else delete data.who;
-  pkAdd(effDiff(data, txEdit.data));
-  const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday);
+  const { id, key } = txEdit, P = periodOf(pYmd(date), S.payday), before = txEdit.data;
   $('#tdlg').close();
   // Not awaited, as when adding: works offline too. A new date in another period moves the entry there.
-  db.doc(`periods/${P.key}/tx/${id}`).set(data).catch(werr);
-  if (P.key !== key) { db.doc(`periods/${key}/tx/${id}`).delete().catch(werr); toast(`Presunuté do obdobia ${plabel(P)}`); }
-  else toast('Zápis upravený');
+  act('Úprava zápisu: ' + txLabel(data), () => {
+    pkAdd(effDiff(data, before));
+    W.set(`periods/${P.key}/tx/${id}`, data);
+    if (P.key !== key) W.del(`periods/${key}/tx/${id}`);
+  });
+  toast(P.key !== key ? `Presunuté do obdobia ${plabel(P)}` : 'Zápis upravený');
 });
 
 /* ---------- wallet, cash put aside, savings ---------- */
@@ -758,13 +930,14 @@ $('#cform').addEventListener('submit', e => {
   if (!me || !canWrite) return;
   const v = parseAmt($('#camt').value);
   if (!(v >= 0)) { toast('Zadaj sumu'); $('#camt').focus(); return; }
-  const d = cashDiff();
+  const d = cashDiff(), withDiff = d > 0 && $('#cdiff').checked, date = ymd(today0()), P = periodOf(today0(), S.payday);
   $('#cdlg').close();
-  db.doc('cash/' + PK[cmode]).set({ cents: Math.round(v * 100), by: myName(), at: Date.now() }).catch(werr);
-  if (d > 0 && $('#cdiff').checked) {
+  act('Oprava: ' + CM(cmode).title, () => {
+    W.set('cash/' + PK[cmode], { cents: Math.round(v * 100), by: myName(), at: Date.now() });
     // The wallet is already set above, so this entry must not move it again.
-    const date = ymd(today0()), P = periodOf(today0(), S.payday);
-    db.doc('periods/' + P.key).collection('tx').doc().set({ amount: d, type: 'out', pay: 'cash', who: cmode === 3 ? 1 : 0, cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() }).catch(werr);
+    if (withDiff) W.set(db.doc('periods/' + P.key).collection('tx').doc().path, { amount: d, type: 'out', pay: 'cash', who: cmode === 3 ? 1 : 0, cat: 'Iné', note: 'Minuté z hotovosti', date, by: myName(), at: Date.now() });
+  });
+  if (withDiff) {
     toast(`Hotovosť ${eur(v)} · zapísaný výdavok ${eur(d)}${P.key === curKey ? '' : ' do obdobia ' + plabel(P)}`);
   } else toast(`${CM(cmode).title}: ${eur(v)}`);
 });
@@ -789,6 +962,8 @@ for (const el of ['#mW', '#mA']) $(el).addEventListener('change', syncWhoM);
 $('#mcancel').onclick = () => $('#mdlg').close();
 $('#hbtn').onclick = openCalc;
 $('#xclose').onclick = () => $('#xdlg').close();
+$('#rclose').onclick = () => $('#rdlg').close();
+$('#undo').onclick = () => undo();
 $('#xdlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $('#mdel').onclick = () => { $('#mdlg').close(); if (mv && mv.id) delTx(mv.key, mv.id); };
 $('#mform').addEventListener('submit', e => {
@@ -803,14 +978,17 @@ $('#mform').addEventListener('submit', e => {
   if (!hasSrc(m)) { if (mv.data && mv.data.pay === 'cash') data.pay = 'cash'; else delete data.pay; }
   if (usesWho(data)) data.who = whoOf('m'); else delete data.who;
   $('#mdlg').close();
-  if (mv.id) {
-    pkAdd(effDiff(data, mv.data));
-    db.doc(`periods/${P.key}/tx/${mv.id}`).set(data).catch(werr);
-    if (P.key !== mv.key) { db.doc(`periods/${mv.key}/tx/${mv.id}`).delete().catch(werr); toast(`Presunuté do obdobia ${plabel(P)}`); }
-    else toast('Zápis upravený');
+  const { id, key, data: before } = mv;
+  if (id) {
+    act('Úprava: ' + m.t, () => {
+      pkAdd(effDiff(data, before));
+      W.set(`periods/${P.key}/tx/${id}`, data);
+      if (P.key !== key) W.del(`periods/${key}/tx/${id}`);
+    });
+    toast(P.key !== key ? `Presunuté do obdobia ${plabel(P)}` : 'Zápis upravený');
   } else {
-    db.doc('periods/' + P.key).collection('tx').doc().set(data).catch(werr);
-    pkAdd(effs(data));
+    const ref = db.doc('periods/' + P.key).collection('tx').doc();
+    act(`${m.t} ${eur(amount)}`, () => { W.set(ref.path, data); pkAdd(effs(data)); });
     toast(P.key === curKey ? `${m.t}: ${eur(amount)}` : `${m.t}: ${eur(amount)} · zapísané do obdobia ${plabel(P)}`);
   }
 });
@@ -824,7 +1002,7 @@ $('#bpeople').onclick = () => {
   const slots = { ...people.slots };
   if (me.uid) slots[me.uid] = $('#ms1').checked ? 1 : 0;
   peopleDirty = false;
-  db.doc('settings/people').set({ names, slots }).catch(werr);
+  act('Zmena mien', () => W.set('settings/people', { names, slots }));
   toast('Uložené');
 };
 

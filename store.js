@@ -1,4 +1,4 @@
-// Thin data layer over Firebase: login and a small document API (doc / collection / onSnapshot / set / delete / bump).
+// Thin data layer over Firebase: login and a small document API (doc / collection / onSnapshot / set / delete / bump / batch).
 import {
   initializeApp, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, sendPasswordResetEmail,
@@ -49,6 +49,8 @@ export const db = {
   doc: docRef,
   collection: colRef,
   batchSet(list) { const b = writeBatch(fs); for (const [p, d] of list) b.set(doc(fs, p), d); return b.commit(); },
+  // Several writes that happen together or not at all: ['set', path, data] or ['del', path].
+  batch(ops) { const b = writeBatch(fs); for (const [op, p, d] of ops) { if (op === 'del') b.delete(doc(fs, p)); else b.set(doc(fs, p), d); } return b.commit(); },
 };
 
 export const auth = {

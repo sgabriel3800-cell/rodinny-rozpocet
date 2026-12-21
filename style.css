@@ -42,8 +42,12 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 /* App */
 #s-app{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .top{display:flex;align-items:center;gap:12px;min-height:56px;padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));background:var(--hero);color:#fff}
-.brand{font-weight:800;font-size:19px;margin-right:auto}
+.brand{font-weight:800;font-size:19px;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.undo{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:20px;background:rgb(255 255 255/.2);color:#fff;font-weight:700;flex:none}
+.undo:active{background:rgb(255 255 255/.32)}
+.undo svg{width:18px;height:18px}
 .who{font-size:14px;font-weight:600;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.undo:not([hidden])~.who{max-width:24%}
 .banner{background:var(--amber);color:#111;padding:10px 16px;font-weight:600}
 .ro{background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:16px}
 
@@ -95,6 +99,9 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 
 .blk{margin:36px 0}
 .txtools{display:flex;justify-content:flex-end;margin-top:10px}
+.trashb{display:block;margin:14px 0 0 auto}
+.rbtn{min-height:40px;padding:0 12px;flex:none}
+#rl{margin-top:0}
 .sbar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--soft);margin:16px 0 6px}
 .sbar i{display:block;height:100%;transition:width .4s}
 .eq,.txl,.line{list-style:none;margin:0;padding:0}
@@ -189,6 +196,7 @@ li.skip .stn{width:22px;height:22px;margin:0 4px;border-width:4px;border-color:v
 .tag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:10px;background:var(--amber);color:#111;font-size:12px;font-weight:800}
 
 .field{display:grid;gap:6px;font-weight:600}
+.field .hint{font-weight:400;font-size:14px;color:var(--mute)}
 .sw{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:600;cursor:pointer}
 .sw input{width:24px;height:24px;accent-color:var(--blue);flex:none}
 .steps{margin:10px 0 0;padding-left:22px}
