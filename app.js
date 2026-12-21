@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 25;
+const BUILD = 26;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -279,7 +279,7 @@ function renderCalc() {
   const txOf = f => [...tx].filter(([, x]) => f(x)).sort(txCmp);
   // Income: the regular income items and extra income entered in the period.
   grp('Príjmy', c.inc, '+', 'var(--blue)');
-  for (const [, it, a] of by.prijem) row(it.name, a, hasPer(it, vk) ? 'suma len pre toto obdobie' : '');
+  for (const [, it, a] of by.prijem) row(it.name, a, hasPer(it, vk) ? 'zadané za toto obdobie' : 'bežná suma – za toto obdobie ešte nezadané');
   for (const [, x] of txOf(x => x.type === 'in')) row(x.note || 'Príjem navyše', num(x.amount), 'príjem navyše · ' + d(x.date));
   if (c.back > 0) { grp('Zobraté z odložených', c.back, '+', 'var(--save)'); for (const [, x] of txOf(x => MOVE[x.type] && MOVE[x.type].b > 0)) row(x.note || 'Zobraté z odložených', num(x.amount), d(x.date)); }
   for (const g of GR.filter(g => monthly(g.id))) {
@@ -343,6 +343,10 @@ function renderHero(c) {
   $('#unpaid').textContent = !items.size ? 'Pridaj príjem a pravidelné platby →'
     : c.unpaid > 0 ? `Ešte treba zaplatiť ${eur(c.unpaid)} · ${c.unpaidN} ${plat(c.unpaidN)}`
     : c.fixed > 0 ? 'Všetky pravidelné platby sú zaplatené' : '';
+  // Income differs every month: until this period's real income is entered, the usual amount is counted.
+  const miss = off >= 0 && canWrite ? incomes().filter(([, it]) => !hasPer(it, P.key)) : [];
+  $('#incask').hidden = !miss.length;
+  $('#incask').textContent = miss.length === incomes().length ? 'Zadaj príjem za toto obdobie →' : `Zadaj ešte príjem: ${miss.map(([, it]) => it.name).join(', ')} →`;
 }
 
 function renderEq(c) {
@@ -478,8 +482,10 @@ function renderPlatby(c) {
       const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
       const sub = g.id === 'rocne'
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
+        : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : 'zatiaľ bežná suma – skutočnú zadaj nižšie')
         : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
-      const nx = nextOf(it), chg = (hasPer(it, P.key) ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
+      const nx = nextOf(it), own = hasPer(it, P.key) && (g.id !== 'prijem' || amountFor(it, P.key) !== baseFor(it, P.key));
+      const chg = (own ? `<span class="chg">${g.id === 'prijem' ? '' : 'len v tomto období · '}bežne ${eur(baseFor(it, P.key))}</span>` : '')
         + (nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '');
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
       const main = chk
@@ -490,7 +496,7 @@ function renderPlatby(c) {
     const foot = g.id !== 'rocne' || !(sum > 0) ? ''
       : c.yearPaid > 0 ? `<p class="mute small note">Zaplatené v tomto období ${eur(c.yearPaid)} – celé odrátané z tohto mesiaca.${S.reserve && c.reserve > 0 ? ` Na ostatné ročné platby odložiť ${eur(c.reserve)} mesačne.` : ''}</p>`
       : `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}. Keď ročnú platbu zaplatíš, odškrtni ju – odráta sa z toho mesiaca.</p>`;
-    return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
+    return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite && g.id === 'prijem' && rows.length ? '<button class="addi" data-incask>Zadať príjem za mesiac</button>' : ''}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
   }).join('');
 }
 
@@ -734,6 +740,49 @@ $('#bimp').onclick = () => {
   $('#imp').value = '';
   toast(`Vložené: ${what}`);
 };
+
+/* ---------- income for a month ---------- */
+const incomes = () => [...items].filter(([, it]) => grpOf(it) === 'prijem').sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
+let incOff = 0;
+const incP = () => { const c = periodOf(today0(), S.payday); return periodOf(new Date(c.start.getFullYear(), c.start.getMonth() + incOff, S.payday), S.payday); };
+function fillInc() {
+  const P = incP();
+  $('#iper').textContent = plabel(P);
+  $('#ifields').innerHTML = incomes().map(([id, it]) => {
+    const own = hasPer(it, P.key), e = esc(id);
+    return `<label class="field">${esc(it.name)}<input class="in" inputmode="decimal" data-inc="${e}" value="${own ? fmtAmt(amountFor(it, P.key)) : ''}" placeholder="bežne ${eur(baseFor(it, P.key))}"><span class="hint">${own ? '✓ zadané' : 'zatiaľ sa ráta bežná suma'}</span></label>`;
+  }).join('');
+}
+function openInc(o) {
+  if (!me || !canWrite) return;
+  if (!incomes().length) { toast('Najprv pridaj príjem v Platbách'); return; }
+  incOff = o; fillInc(); $('#idlg').showModal();
+  const f = $('#ifields input'); if (f) f.focus();
+}
+// Saves what was typed for the shown month; false if an amount is not valid.
+function saveInc() {
+  const P = incP(), ch = [];
+  for (const el of document.querySelectorAll('#ifields [data-inc]')) {
+    const it = items.get(el.dataset.inc); if (!it) continue;
+    const t = el.value.trim(), v = parseAmt(t);
+    if (t && !(v >= 0)) { toast('Zadaj platnú sumu'); el.focus(); return false; }
+    const per = perOf(it), had = Object.hasOwn(per, P.key);
+    if (!t && had) delete per[P.key];
+    else if (t && (!had || per[P.key] !== v)) per[P.key] = v;
+    else continue;
+    ch.push([el.dataset.inc, { ...it, per: Object.keys(per).length ? per : null }]);
+  }
+  if (ch.length) {
+    act('Príjem za ' + plabel(P), () => { for (const [id, d] of ch) W.set('items/' + id, d); });
+    toast('Príjem uložený: ' + plabel(P));
+  }
+  return true;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-incask]')) openInc(off); });
+$('#iprev').onclick = () => { if (saveInc()) { incOff--; fillInc(); } };
+$('#inext').onclick = () => { if (saveInc()) { incOff++; fillInc(); } };
+$('#icancel').onclick = () => $('#idlg').close();
+$('#iform').addEventListener('submit', e => { e.preventDefault(); if (saveInc()) $('#idlg').close(); });
 
 /* ---------- item dialog ---------- */
 $('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');

@@ -66,6 +66,7 @@
           <span class="ml" id="ml0"></span><span class="ml" id="ml1"></span>
         </div>
         <a href="#platby" id="unpaid" class="unpaid"></a>
+        <button type="button" class="unpaid incask" id="incask" data-incask hidden></button>
       </div>
     </div>
 
@@ -287,6 +288,23 @@
     <div class="xnote mute" id="xnote"></div>
     <button type="button" class="sec" id="xclose">Zavrieť</button>
   </div>
+</dialog>
+
+<dialog id="idlg" aria-labelledby="ititle">
+  <form id="iform" autocomplete="off">
+    <h2 id="ititle">Príjem za mesiac</h2>
+    <div class="inav">
+      <button type="button" class="ic" id="iprev" aria-label="Predchádzajúci mesiac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <b id="iper"></b>
+      <button type="button" class="ic" id="inext" aria-label="Ďalší mesiac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <p class="mute small">Zadaj, koľko reálne prišlo. Kým pole necháš prázdne, počíta sa s bežnou sumou. Ostatné mesiace sa nezmenia.</p>
+    <div id="ifields" class="ifields"></div>
+    <div class="drow">
+      <button type="button" class="sec" id="icancel">Zrušiť</button>
+      <button class="pri">Uložiť</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="rdlg" aria-labelledby="rtitle">

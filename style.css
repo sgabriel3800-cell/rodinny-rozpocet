@@ -74,6 +74,7 @@ html:has(.gate:not([hidden])),html:has(.gate:not([hidden])) body{background:var(
 #ml0{left:-12px}#ml1{right:-12px}
 .nowl{position:absolute;top:0;transform:translateX(-50%);font-size:13px;font-weight:800;white-space:nowrap}
 .unpaid{display:inline-block;margin-top:12px;color:#fff;font-weight:600;text-underline-offset:3px}
+.incask{display:block;border:0;background:none;padding:0;text-decoration:underline;text-align:left;font-size:inherit}
 
 #add{margin:22px 0 0}
 #addfs{border:0;margin:0;padding:0;display:grid;gap:12px}
@@ -223,7 +224,10 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .xl .xt{border-top:2px solid var(--ink);margin-top:10px;padding-top:12px;font-size:20px;font-weight:800}
 .xnote{font-size:14px;display:grid;gap:6px}
 .xnote p{margin:0}
-#dform,#tform,#cform,#mform{display:grid;gap:14px}
+#dform,#tform,#cform,#mform,#iform{display:grid;gap:14px}
+.inav{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border-radius:14px;padding:2px}
+.inav b{text-align:center;flex:1}
+.ifields{display:grid;gap:14px}
 .drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px}
 .drow .sp{display:none}
 .drow .danger{grid-column:1/-1;order:3;justify-self:start}
