@@ -47,7 +47,7 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 
 | Cesta | Obsah |
 |---|---|
-| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie |
+| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie. Príjem sa od obdobia 2027-01 zadáva za každé obdobie zvlášť: kým nie je v `per`, ráta sa 0 € |
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |

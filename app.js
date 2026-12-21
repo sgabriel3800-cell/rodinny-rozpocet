@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 26;
+const BUILD = 27;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +36,11 @@ const perOf = it => {
 };
 const baseFor = (it, key) => { const n = nextOf(it); return n && key >= n.from ? num(n.amount) : num(it.amount); };
 const hasPer = (it, key) => Object.hasOwn(perOf(it), key);
-const amountFor = (it, key) => { const p = perOf(it); return Object.hasOwn(p, key) ? p[key] : baseFor(it, key); };
+// Income is entered for each month on its own: from INC_FROM on, a month without its income counts 0 €.
+// Earlier months keep the usual amount they were counted with.
+const INC_FROM = '2027-01';
+const incAsk = (it, key) => grpOf(it) === 'prijem' && key >= INC_FROM;
+const amountFor = (it, key) => { const p = perOf(it); return Object.hasOwn(p, key) ? p[key] : incAsk(it, key) ? 0 : baseFor(it, key); };
 const IC = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -279,7 +283,7 @@ function renderCalc() {
   const txOf = f => [...tx].filter(([, x]) => f(x)).sort(txCmp);
   // Income: the regular income items and extra income entered in the period.
   grp('Príjmy', c.inc, '+', 'var(--blue)');
-  for (const [, it, a] of by.prijem) row(it.name, a, hasPer(it, vk) ? 'zadané za toto obdobie' : 'bežná suma – za toto obdobie ešte nezadané');
+  for (const [, it, a] of by.prijem) row(it.name, a, hasPer(it, vk) ? 'zadané za toto obdobie' : incAsk(it, vk) ? 'za toto obdobie ešte nezadané – ráta sa 0 €' : 'bežná suma');
   for (const [, x] of txOf(x => x.type === 'in')) row(x.note || 'Príjem navyše', num(x.amount), 'príjem navyše · ' + d(x.date));
   if (c.back > 0) { grp('Zobraté z odložených', c.back, '+', 'var(--save)'); for (const [, x] of txOf(x => MOVE[x.type] && MOVE[x.type].b > 0)) row(x.note || 'Zobraté z odložených', num(x.amount), d(x.date)); }
   for (const g of GR.filter(g => monthly(g.id))) {
@@ -344,9 +348,10 @@ function renderHero(c) {
     : c.unpaid > 0 ? `Ešte treba zaplatiť ${eur(c.unpaid)} · ${c.unpaidN} ${plat(c.unpaidN)}`
     : c.fixed > 0 ? 'Všetky pravidelné platby sú zaplatené' : '';
   // Income differs every month: until this period's real income is entered, the usual amount is counted.
-  const miss = off >= 0 && canWrite ? incomes().filter(([, it]) => !hasPer(it, P.key)) : [];
-  $('#incask').hidden = !miss.length;
-  $('#incask').textContent = miss.length === incomes().length ? 'Zadaj príjem za toto obdobie →' : `Zadaj ešte príjem: ${miss.map(([, it]) => it.name).join(', ')} →`;
+  const miss = off >= 0 && canWrite ? incomes().filter(([, it]) => incAsk(it, P.key) && !hasPer(it, P.key)) : [];
+  const none = off >= 0 && canWrite && itemsServer && !incomes().length;
+  $('#incask').hidden = !miss.length && !none;
+  $('#incask').textContent = none ? 'Zatiaľ tu nie je žiadny príjem – pridaj ho →' : miss.length === incomes().length ? 'Príjem za toto obdobie ešte nie je zadaný – zadaj ho →' : `Zadaj ešte príjem: ${miss.map(([, it]) => it.name).join(', ')} →`;
 }
 
 function renderEq(c) {
@@ -482,10 +487,10 @@ function renderPlatby(c) {
       const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
       const sub = g.id === 'rocne'
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
-        : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : 'zatiaľ bežná suma – skutočnú zadaj nižšie')
+        : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : incAsk(it, P.key) ? 'za toto obdobie ešte nezadané' : 'bežná suma')
         : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
-      const nx = nextOf(it), own = hasPer(it, P.key) && (g.id !== 'prijem' || amountFor(it, P.key) !== baseFor(it, P.key));
-      const chg = (own ? `<span class="chg">${g.id === 'prijem' ? '' : 'len v tomto období · '}bežne ${eur(baseFor(it, P.key))}</span>` : '')
+      const nx = g.id === 'prijem' ? null : nextOf(it), own = hasPer(it, P.key) && g.id !== 'prijem';
+      const chg = (own ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
         + (nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '');
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
       const main = chk
@@ -750,12 +755,13 @@ function fillInc() {
   $('#iper').textContent = plabel(P);
   $('#ifields').innerHTML = incomes().map(([id, it]) => {
     const own = hasPer(it, P.key), e = esc(id);
-    return `<label class="field">${esc(it.name)}<input class="in" inputmode="decimal" data-inc="${e}" value="${own ? fmtAmt(amountFor(it, P.key)) : ''}" placeholder="bežne ${eur(baseFor(it, P.key))}"><span class="hint">${own ? '✓ zadané' : 'zatiaľ sa ráta bežná suma'}</span></label>`;
+    const ask = incAsk(it, P.key);
+    return `<label class="field">${esc(it.name)}<input class="in" inputmode="decimal" data-inc="${e}" value="${own ? fmtAmt(amountFor(it, P.key)) : ''}" placeholder="${ask ? 'suma v €' : 'bežne ' + eur(baseFor(it, P.key))}"><span class="hint">${own ? '✓ zadané' : ask ? 'zatiaľ nezadané – ráta sa 0 €' : 'zatiaľ sa ráta bežná suma'}</span></label>`;
   }).join('');
 }
 function openInc(o) {
   if (!me || !canWrite) return;
-  if (!incomes().length) { toast('Najprv pridaj príjem v Platbách'); return; }
+  if (!incomes().length) { openDlg(null, 'prijem'); return; }
   incOff = o; fillInc(); $('#idlg').showModal();
   const f = $('#ifields input'); if (f) f.focus();
 }
@@ -790,16 +796,20 @@ $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) 
 let editId = null, editKey = '', perDirty = false, perHad = false;
 const fmtAmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
 const syncMonth = () => {
-  const g = $('#dgrp').value;
+  const g = $('#dgrp').value, inc = g === 'prijem';
   $('#dmw').hidden = g !== 'rocne'; $('#dcntw').hidden = !editId || !monthly(g);
   // The amount for the shown period alone: any item paid or received monthly, and only while it counts.
-  $('#dpw').hidden = !editId || g === 'rocne' || (monthly(g) && !$('#dcount').checked);
+  // Income has no usual amount: it is only ever entered for a month.
+  $('#dpw').hidden = !inc && (!editId || g === 'rocne' || (monthly(g) && !$('#dcount').checked));
+  $('#damtw').hidden = $('#dchg').hidden = inc; $('#damt').required = !inc;
+  $('#dphint').textContent = inc ? 'Koľko prišlo v tomto období. Ostatné mesiace sa zadávajú zvlášť.' : 'Platí len pre toto obdobie, ostatné mesiace sa nezmenia. Prázdne = bežná suma.';
+  if (inc && !editId && !perDirty) $('#dpamt').value = '';
 };
 $('#dgrp').onchange = syncMonth;
 $('#dcount').addEventListener('change', syncMonth);
 // Until the period amount is typed in, it follows the usual amount (and a planned change that applies then).
 function syncPer() {
-  if (perDirty || perHad) return;
+  if (perDirty || perHad || $('#dgrp').value === 'prijem') return;
   const nv = $('#dnext').value.trim(), use = nv && editKey >= $('#dfrom').value, v = parseAmt(use ? nv : $('#damt').value);
   if (v >= 0) $('#dpamt').value = fmtAmt(v);
 }
@@ -829,7 +839,7 @@ function openDlg(id, grp) {
   editKey = curKey; $('#dper').textContent = $('#dper2').textContent = plabel(viewP());
   $('#dcount').checked = !(id && skip.has(id));
   perDirty = false; perHad = !!(it && hasPer(it, editKey));
-  $('#dpamt').value = it ? fmtAmt(amountFor(it, editKey)) : '';
+  $('#dpamt').value = it && (perHad || !incAsk(it, editKey)) ? fmtAmt(amountFor(it, editKey)) : '';
   syncMonth(); $('#dlg').showModal();
 }
 $('#dcancel').onclick = () => $('#dlg').close();
@@ -860,20 +870,21 @@ $('#ddel').onclick = () => { const id = editId; $('#dlg').close(); delItem(id); 
 $('#dform').addEventListener('submit', e => {
   e.preventDefault();
   if (!me) return;
-  const name = $('#dname').value.trim().slice(0, 60), amount = parseAmt($('#damt').value);
+  const group = $('#dgrp').value, mv = $('#dmonth').value, inc = group === 'prijem';
+  const prev0 = editId ? items.get(editId) : null;
+  const name = $('#dname').value.trim().slice(0, 60), amount = inc ? (prev0 ? num(prev0.amount) : 0) : parseAmt($('#damt').value);
   if (!name) { $('#dname').focus(); return; }
   if (!(amount >= 0)) { toast('Zadaj platnú sumu'); $('#damt').focus(); return; }
-  const group = $('#dgrp').value, mv = $('#dmonth').value;
-  const nv = $('#dnext').value.trim(), na = parseAmt(nv);
+  const nv = inc ? '' : $('#dnext').value.trim(), na = parseAmt(nv);
   if (nv && !(na >= 0)) { toast('Zadaj platnú novú sumu'); $('#dnext').focus(); return; }
   const next = nv ? { amount: na, from: $('#dfrom').value } : null;
   const id = editId || db.collection('items').doc().id, prev = editId ? items.get(editId) : null;
   const per = group === 'rocne' ? {} : perOf(prev);
-  if (editId && editKey && !$('#dpw').hidden && perDirty) {
+  if ((editId || inc) && editKey && !$('#dpw').hidden && perDirty) {
     const pt = $('#dpamt').value.trim(), pv = parseAmt(pt);
     if (pt && !(pv >= 0)) { toast('Zadaj platnú sumu pre toto obdobie'); $('#dpamt').focus(); return; }
-    // Empty or the same as the usual amount: the period goes back to the usual amount.
-    if (!pt || pv === (next && editKey >= next.from ? next.amount : amount)) delete per[editKey]; else per[editKey] = pv;
+    // Empty, or (not for income) the same as the usual amount: the period goes back to the usual amount.
+    if (!pt || (!inc && pv === (next && editKey >= next.from ? next.amount : amount))) delete per[editKey]; else per[editKey] = pv;
   }
   const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
   $('#dlg').close();
