@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 24;
+const BUILD = 25;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -363,6 +363,13 @@ function renderEq(c) {
   $('#sbar').innerHTML = out.map(r => `<i style="width:${(r.v / tot * 100).toFixed(2)}%;background:${r.c}"></i>`).join('');
 }
 
+const CASH_OFF = 'rozpocet.hidecash';
+const cashOff = () => { try { return localStorage.getItem(CASH_OFF) === '1'; } catch { return false; } };
+$('#showcash').addEventListener('change', e => {
+  try { localStorage.setItem(CASH_OFF, e.target.checked ? '0' : '1'); } catch { /* not kept */ }
+  render();
+  toast(e.target.checked ? 'Hotovosť a úspory sa ukazujú na Prehľade' : 'Hotovosť a úspory sú na Prehľade schované');
+});
 function renderCash(c) {
   // Balances are as of today whatever period is shown; moves are filed by their date.
   $('#pknow').hidden = off === 0;
@@ -370,7 +377,10 @@ function renderCash(c) {
   for (const b of document.querySelectorAll('[data-move]')) b.hidden = !canWrite;
   const hot = pk[0] + pk[3] + pk[1];
   $('#pksum').textContent = pkLoaded ? `Hotovosť spolu ${eur(hot)} · aj so sporením ${eur(hot + pk[2] + pk[4])}` : '';
-  $('#cashmini').textContent = pkLoaded ? `Hotovosť ${eur(hot)} · Sporenie ${eur(pk[2] + pk[4])}` : '';
+  // The folded bar shows no amounts, and the section can be left out of this phone altogether.
+  $('#cashmini').textContent = 'Sumy sú skryté – ťukni pre zobrazenie';
+  $('#cashsec').hidden = cashOff();
+  $('#showcash').checked = !cashOff();
   const s = [];
   if (c.atm > 0) s.push(`Výbery z bankomatu v tomto období ${eur(c.atm)}`);
   if (c.cashOut > 0) s.push(`minuté v hotovosti ${eur(c.cashOut)}`);
@@ -433,7 +443,8 @@ function toggleCat(k) {
 
 const txSorted = () => [...tx].sort(txCmp);
 function renderTx() {
-  const a = txSorted(), spent = a.reduce((s, [, t]) => s + (isSpend(t) ? num(t.amount) : 0), 0);
+  // With the savings hidden on this phone, their entries are left out too; they do not touch the budget.
+  const a = txSorted().filter(([, t]) => !(cashOff() && (t.type === 'save' || t.type === 'unsave'))), spent = a.reduce((s, [, t]) => s + (isSpend(t) ? num(t.amount) : 0), 0);
   $('#txmini').textContent = !txLoaded ? '' : a.length ? `${zapisy(a.length)} · bežné výdavky ${eur(spent)}` : 'V tomto období zatiaľ nič';
   $('#txl').innerHTML = a.length ? a.map(([id, t]) => {
     const d = pYmd(t.date), mv = MOVE[t.type], inc = t.type === 'in', atm = t.type === 'atm', plus = inc || (mv && mv.b > 0), bare = atm || (mv && !mv.b);
