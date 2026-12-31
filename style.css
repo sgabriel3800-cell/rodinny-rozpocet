@@ -198,7 +198,7 @@ label.chk{cursor:pointer}
 .chk input:checked+.stn{background:var(--c)}
 .chk input:checked+.stn::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .chk input:focus-visible+.stn{outline:3px solid var(--amber);outline-offset:3px}
-.nm{flex:1;font-weight:600}
+.nm{flex:1;font-weight:600;padding:4px 0}
 .nm small{display:block;color:var(--mute);font-size:13px;font-weight:400}
 li.paid .nm{color:var(--mute)}
 li.skip .nm,li.skip .amt2{color:var(--mute)}
@@ -245,12 +245,13 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .xl .xt{border-top:2px solid var(--ink);margin-top:10px;padding-top:12px;font-size:20px;font-weight:800}
 .xnote{font-size:14px;display:grid;gap:6px}
 .xnote p{margin:0}
-#dform,#tform,#cform,#mform,#iform,#aform{display:grid;gap:14px}
+#dform,#tform,#cform,#mform,#iform,#aform,#pform{display:grid;gap:14px}
 .inav{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border-radius:14px;padding:2px}
 .inav b{text-align:center;flex:1}
 .ifields{display:grid;gap:14px}
 .drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px}
 .drow .sp{display:none}
+.drow .pri{padding-inline:8px}
 .drow .danger{grid-column:1/-1;order:3;justify-self:start}
 .danger{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;background:none;color:var(--red);font-weight:800;padding:0 6px}
 .danger svg{width:20px;height:20px}

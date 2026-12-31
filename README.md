@@ -45,16 +45,18 @@ Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 
 ## Peňaženky a účty
 
-Pri každom zápise sa vyberie, z ktorého účtu alebo peňaženky peniaze idú, a jeho zostatok sa podľa toho zmení. Výber z bankomatu presunie peniaze z účtu do peňaženky. Zostatky sa do sumy „Zostáva“ nepočítajú. Odškrtnutie pravidelnej platby ani zadanie mesačného príjmu stav účtu nemení – na to slúži **Pripísať** a **Odpísať**.
+Pri každom zápise sa vyberie, z ktorého účtu alebo peňaženky peniaze idú, a jeho zostatok sa podľa toho zmení. Výber z bankomatu presunie peniaze z účtu do peňaženky. Zostatky sa do sumy „Zostáva“ nepočítajú.
+
+Pravidelná platba má priradený účet alebo peňaženku (vyberie sa pri prvom odškrtnutí alebo cez ceruzku) a pri odškrtnutí sa odráta odtiaľ. Zrušenie odškrtnutia vráti presne tú istú sumu. Na „Zostáva“ odškrtnutie mesačnej platby nemá vplyv, tam je platba započítaná od začiatku obdobia. Zadanie mesačného príjmu stav účtu nemení – na to slúži **Pripísať**.
 
 ## Štruktúra dát (Firestore)
 
 | Cesta | Obsah |
 |---|---|
-| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie. Príjem sa od obdobia 2027-01 zadáva za každé obdobie zvlášť: kým nie je v `per`, ráta sa 0 € |
+| `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie. Príjem sa od obdobia 2027-01 zadáva za každé obdobie zvlášť: kým nie je v `per`, ráta sa 0 €. Odkiaľ sa platba platí: `acc` (id účtu, prázdne = neodrátať) alebo `pay: cash` a `who`; bez nich sa appka spýta pri odškrtnutí |
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
 | `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out` výdavok, `in` príjem navyše, `atm` výber z bankomatu, `stash`/`unstash` odložená hotovosť, `save`/`unsave` pripísané na účet / odpísané z účtu), `cat`, `note`, `date`, `by`, `at`. Odkiaľ peniaze idú: `acc` (id účtu) alebo `pay: cash` (peňaženka) a `who` (0/1, čie to je). Zápis bez `acc` a `pay` vznikol pred účtami a nemení žiadny zostatok |
-| `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
+| `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období: `by`, `at` a ak sa odrátala, aj `amount` a `acc` alebo `pay: cash` a `who` |
 | `periods/{RRRR-MM}/skip/{itemId}` | mesačná platba vypnutá v období (neráta sa) |
 | `cash/main`, `cash/main2`, `cash/stash` | `cents` – peňaženka prvej a druhej osoby, spoločná odložená hotovosť |
 | `cash/{id účtu}` | `cents` – zostatok na účte. `cash/save` a `cash/save2` sú prvé účty oboch osôb (predtým sporenie) |

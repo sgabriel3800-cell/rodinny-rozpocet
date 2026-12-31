@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 28;
+const BUILD = 29;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,7 +79,7 @@ const MOVE = {
   stash: { t: 'Odložené bokom', s: 1, b: -1, dlg: 'Odložiť hotovosť', help: 'Peniaze dáš bokom. Odrátajú sa z toho, čo zostáva do výplaty.' },
   unstash: { t: 'Zobraté z odložených', s: -1, b: 1, dlg: 'Zobrať z odložených', help: 'Keď si odložené peniaze fyzicky zoberieš. Pribudnú k tomu, čo zostáva do výplaty.' },
   save: { t: 'Pripísané na účet', a: 1, b: 0, dlg: 'Pripísať na účet', help: 'Napríklad výplata. Zvýši sa len stav účtu, rozpočet sa nezmení.' },
-  unsave: { t: 'Odpísané z účtu', a: -1, b: 0, dlg: 'Odpísať z účtu', help: 'Napríklad nájom alebo iná pravidelná platba – v rozpočte už je, zníži sa len stav účtu. Bežný výdavok zapíš hore, z účtu sa odráta sám.' },
+  unsave: { t: 'Odpísané z účtu', a: -1, b: 0, dlg: 'Odpísať z účtu', help: 'Zníži sa len stav účtu, rozpočet sa nezmení. Výdavky a odškrtnuté platby sem nepíš, tie sa odrátajú samé.' },
 };
 // Entry fields for the money's other side: pay 'cash' = a wallet, acc = an account, who = whose (missing: the first
 // person). An expense or income without either was entered before the accounts existed and changes no balance.
@@ -116,17 +116,21 @@ function srcText(t) {
 }
 
 /* ---------- where the money comes from ---------- */
-// The same picker in the add form (add), the entry dialog (t) and the move dialog (m): first whose, then one of that
-// person's accounts or the wallet. val: what was tapped, for each person; null = nothing yet, so the usual one applies.
+// The same picker in the add form (add), the entry dialog (t), the move dialog (m), when a payment is ticked for the first
+// time (p) and in the payment's dialog (d): first whose, then one of that person's accounts or the wallet.
+// val: what was tapped, for each person; null = nothing yet, so the usual one applies (open: none is chosen until tapped).
 const ASK = {
   out: { q: 'Z čoho platíš', cash: 'Hotovosť' }, in: { q: 'Kam to prišlo', cash: 'Hotovosť' }, atm: { q: 'Z účtu' },
   stash: { q: 'Odkiaľ', cash: 'Peňaženka', first: 1 }, unstash: { q: 'Kam', cash: 'Peňaženka', first: 1 },
   save: { q: 'Na účet' }, unsave: { q: 'Z účtu' },
+  bill: { q: 'Platí sa z', cash: 'Hotovosť', none: 'Neodrátať' },
 };
 const SRC = {
   add: { id: 'wh', type: 'out', val: [null, null] },
   t: { id: 'twh', type: 'out', val: [null, null] },
   m: { id: 'mwh', type: 'stash', val: [null, null] },
+  p: { id: 'pwh', type: 'bill', val: [null, null] },
+  d: { id: 'dwh', type: 'bill', val: [null, null] },
 };
 const whoOf = g => $(`#${SRC[g].id}1`).checked ? 1 : 0;
 const setWho = (g, v) => { $(`#${SRC[g].id}${v ? 1 : 0}`).checked = true; };
@@ -140,14 +144,14 @@ function srcOpts(g) {
   const o = accs.filter(a => a.who === w && (!a.gone || a.id === s.keep)).map(a => [a.id, a.name || 'Účet']);
   if (s.keep && s.keepWho === w && !accBy(s.keep)) o.push([s.keep, 'Zrušený účet']);
   // Nobody's account to choose (or not loaded yet): "from an account" without saying which; no balance changes.
-  if (q.cash && !s.none && !o.length) o.push(['', 'Účet']);
+  if (q.cash && !s.none && !q.none && !o.length) o.push(['', 'Účet']);
   if (q.cash) o[q.first ? 'unshift' : 'push'](['cash', q.cash]);
-  if (s.none && !(MOVE[s.type] && MOVE[s.type].a)) o.push(['', 'Neurčené']);
+  if (q.none) o.push(['', q.none]); else if (s.none && !(MOVE[s.type] && MOVE[s.type].a)) o.push(['', 'Neurčené']);
   return o;
 }
 function srcOf(g) {
   const s = SRC[g], w = whoOf(g), o = srcOpts(g), has = v => o.some(([x]) => x === v), l = lastAccs()[w];
-  return has(s.val[w]) ? s.val[w] : ASK[s.type].first ? 'cash' : has(l) ? l : o.length ? o[0][0] : '';
+  return has(s.val[w]) ? s.val[w] : s.open ? null : ASK[s.type].first ? 'cash' : has(l) ? l : o.length ? o[0][0] : '';
 }
 function drawSrc(g) {
   const s = SRC[g], q = ASK[s.type], o = srcOpts(g), v = srcOf(g), box = $(`#${s.id}s`), hint = $(`#${s.id}h`);
@@ -156,7 +160,10 @@ function drawSrc(g) {
   for (const r of box.querySelectorAll('input')) r.checked = r.value === v;
   box.hidden = !o.length;
   $(`#${s.id}ol`).textContent = s.type === 'atm' && !o.length ? 'Čia peňaženka' : q.q;
-  hint.textContent = s.type === 'atm' ? `Peniaze pribudnú v peňaženke – ${pname(whoOf(g))}.` : o.length ? '' : `${pname(whoOf(g))} zatiaľ nemá účet.`;
+  hint.textContent = s.type === 'atm' ? `Peniaze pribudnú v peňaženke – ${pname(whoOf(g))}.`
+    : s.type !== 'bill' ? (o.length ? '' : `${pname(whoOf(g))} zatiaľ nemá účet.`)
+    : v === null ? 'Zatiaľ nevybrané – appka sa spýta, keď platbu prvýkrát odškrtneš.' : v === '' ? 'Odškrtnutie nezmení stav žiadneho účtu.'
+    : s.done ? 'V tomto období je už odškrtnutá. Z účtu sa odráta až pri ďalšom odškrtnutí.' : '';
   hint.hidden = !hint.textContent;
 }
 for (const g of Object.keys(SRC)) {
@@ -167,6 +174,7 @@ for (const g of Object.keys(SRC)) {
     // Cash stays cash when the person is changed; an account is chosen for each person on its own.
     if (v === 'cash' || v === '') s.val = [v, v];
     else { const other = s.val[1 - w]; s.val = w ? [other, v] : [v, other]; if (other === 'cash' || other === '') s.val[1 - w] = null; }
+    drawSrc(g);
   });
 }
 // Opens the picker of a dialog for an entry (or null for a new one).
@@ -188,6 +196,25 @@ function putSrc(d, g, old) {
   if (m && m.a && old && old.type === d.type && old.pay === 'cash') d.pay = 'cash';
   if (v || d.type === 'atm') d.who = whoOf(g);
   return d;
+}
+// What a regular payment is paid from: an account, 'cash' (the wallet of it.who), '' = chosen not to count,
+// null = not chosen yet, or the account is gone.
+const billSrc = it => it.pay === 'cash' ? 'cash' : it.acc === '' ? '' : it.acc && accBy(it.acc) && !accBy(it.acc).gone ? it.acc : null;
+const setBill = ({ acc, pay, who, ...it }, v, w) => ({ ...it, ...(v === 'cash' ? { pay: 'cash', who: w } : { acc: v }) });
+const billText = o => o.pay === 'cash' ? 'hotovosť – ' + pname(o.who === 1 ? 1 : 0) : o.acc ? accText(o.acc) : '';
+function startBill(g, it) {
+  const s = SRC[g], v = billSrc(it), a = v && accBy(v);
+  setWho(g, a ? a.who : v === 'cash' ? (it.who === 1 ? 1 : 0) : mySlot());
+  s.val = v === null || v === '' || v === 'cash' ? [v, v] : a.who ? [null, v] : [v, null];
+  drawSrc(g);
+}
+// periods/{key}/paid/{itemId}: a ticked payment keeps how much it took and from where, so unticking gives back
+// exactly that. Without a source (ticked before the accounts, or not to be counted) it changes no balance.
+const took = p => !!p && (p.pay === 'cash' || !!p.acc);
+const asOut = p => ({ ...p, type: 'out' });
+function paidDoc(it, key) {
+  const v = billSrc(it), d = { by: myName(), at: Date.now() };
+  return v ? { ...d, amount: amountFor(it, key), ...(v === 'cash' ? { pay: 'cash', who: it.who === 1 ? 1 : 0 } : { acc: v }) } : d;
 }
 function nameWho() {
   for (const p of [...Object.values(SRC).map(s => s.id), 'awh']) for (const i of [0, 1]) $(`label[for=${p}${i}]`).textContent = pname(i);
@@ -283,7 +310,7 @@ function renderUndo() {
   b.hidden = !a.length;
   if (a.length) b.setAttribute('aria-label', 'Späť: ' + a[a.length - 1].label);
 }
-let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false;
+let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false, paidLoaded = false;
 let items = new Map(), tx = new Map(), paid = new Map(), skip = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, unSkip = null, subs = [], timer = 0;
 // A monthly payment (not income, not yearly) can be switched off for one period: periods/{key}/skip/{itemId}.
 const monthly = k => k !== 'prijem' && k !== 'rocne';
@@ -351,6 +378,7 @@ function calc() {
     if (m) { if (m.b < 0) aside += a; else if (m.b > 0) back += a; }
     else if (t.type === 'in') tin += a; else if (t.type === 'atm') atm += a; else { tout += a; if (t.pay === 'cash') cashOut += a; }
   }
+  for (const p of paid.values()) if (p.pay === 'cash') cashOut += num(p.amount);
   // A yearly payment ticked in this period is paid from this period's income in full, in place of its monthly reserve share.
   const reserve = S.reserve ? (g.rocne - yearPaid) / 12 : 0, inc = g.prijem + tin;
   return { g, fixed, unpaid, unpaidN, paidSum, tin, tout, yearPaid, atm, cashOut, aside, back, reserve, inc, left: inc + back - fixed - yearPaid - reserve - tout - aside };
@@ -586,12 +614,13 @@ function renderPlatby(c) {
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : incAsk(it, P.key) ? 'za toto obdobie ešte nezadané' : 'bežná suma')
         : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
+      const from = !chk ? '' : p ? (took(paid.get(id)) ? billText(paid.get(id)) : '') : billSrc(it) ? billText(it) : '';
       const nx = g.id === 'prijem' ? null : nextOf(it), own = hasPer(it, P.key) && g.id !== 'prijem';
       const chg = (own ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
         + (nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '');
-      const body = `<span class="nm">${esc(it.name)}<small>${sub}${chg}</small></span>`;
+      const body = `<span class="nm">${esc(it.name)}<small>${sub}${from ? ' · ' + esc(from) : ''}${chg}</small></span>`;
       const main = chk
-        ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
+        ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite && paidLoaded && accLoaded ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
       return `<li${p ? ' class="paid"' : sk ? ' class="skip"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
     }).join('');
@@ -631,10 +660,10 @@ function subPeriod() {
   if (!me) return;
   const k = viewP().key; if (k === curKey) return;
   if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip();
-  curKey = k; tx = new Map(); paid = new Map(); skip = new Map(); txLoaded = false;
+  curKey = k; tx = new Map(); paid = new Map(); skip = new Map(); txLoaded = paidLoaded = false;
   const base = db.doc('periods/' + k);
   unTx = base.collection('tx').onSnapshot(s => { tx = new Map(s.docs.map(d => [d.id, d.data()])); txLoaded = true; render(); }, rerr);
-  unPaid = base.collection('paid').onSnapshot(s => { paid = new Map(s.docs.map(d => [d.id, d.data()])); render(); }, rerr);
+  unPaid = base.collection('paid').onSnapshot(s => { paid = new Map(s.docs.map(d => [d.id, d.data()])); paidLoaded = true; render(); }, rerr);
   unSkip = base.collection('skip').onSnapshot(s => { skip = new Map(s.docs.map(d => [d.id, d.data()])); render(); }, rerr);
 }
 function stopData() {
@@ -642,7 +671,7 @@ function stopData() {
   if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip(); unTx = unPaid = unSkip = null;
   curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); pk = new Map(); pkLoaded = false; accs = []; accLoaded = false; lastAccDoc = null; SRC.add.val = [null, null];
   people = { names: ['', ''], slots: {} }; peopleLoaded = peopleDirty = false;
-  itemsLoaded = itemsServer = setLoaded = txLoaded = false; noAccess = false; canWrite = true;
+  itemsLoaded = itemsServer = setLoaded = txLoaded = paidLoaded = false; noAccess = false; canWrite = true;
   clearTimeout(timer); banner('');
 }
 function startData() {
@@ -752,10 +781,58 @@ document.addEventListener('click', e => {
   else if (b.dataset.acc !== undefined) openAcc(b.dataset.acc);
   else openDlg(null, b.dataset.add);
 });
+/* ---------- ticking a payment ---------- */
 document.addEventListener('change', e => {
   const id = e.target.dataset && e.target.dataset.paid; if (!id || !me) return;
-  const path = `periods/${curKey}/paid/${id}`, on = e.target.checked, it = items.get(id);
-  act((on ? 'Odškrtnuté: ' : 'Zrušené odškrtnutie: ') + (it ? it.name : 'platba'), () => on ? W.set(path, { by: myName(), at: Date.now() }) : W.del(path));
+  const it = items.get(id);
+  if (!e.target.checked) unpay(id);
+  // The first time, ask what it is paid from; the answer stays with the payment.
+  else if (it && billSrc(it) === null && amountFor(it, curKey) > 0 && accs.some(a => !a.gone)) openPay(id);
+  else if (it) pay(id, it, curKey);
+});
+// also: item writes that belong to the same step.
+function pay(id, it, key, also = []) {
+  const d = paidDoc(it, key), path = `periods/${key}/paid/${id}`;
+  act('Odškrtnuté: ' + it.name, () => { W.batch([...also, ['set', path, d]]); pkAdd(effs(asOut(d))); });
+  // At once, so a quick second tap knows what to give back.
+  if (key === curKey) paid.set(id, d);
+  if (took(d)) toast(`Odrátané ${eur(d.amount)} · ${billText(d)}`);
+}
+function unpay(id) {
+  const p = paid.get(id), it = items.get(id);
+  act('Zrušené odškrtnutie: ' + (it ? it.name : 'platba'), () => { W.del(`periods/${curKey}/paid/${id}`); if (took(p)) pkAdd(effNeg(asOut(p))); });
+  paid.delete(id);
+  if (took(p)) toast(`Pripísané späť ${eur(p.amount)} · ${billText(p)}`);
+}
+let payAsk = null, payLast = null;
+const unasked = id => [...items].filter(([x, it]) => x !== id && grpOf(it) !== 'prijem' && billSrc(it) === null).map(([x]) => x);
+function openPay(id) {
+  const it = items.get(id), n = unasked(id).length;
+  payAsk = { id, key: curKey };
+  $('#ptitle').textContent = 'Zaplatené: ' + it.name;
+  $('#phelp').textContent = `Odkiaľ sa má odrátať ${eur(amountFor(it, curKey))}? Appka si to zapamätá a nabudúce sa už nespýta.`;
+  startBill('p', it);
+  // Payments mostly go from the same place: start from the last one chosen.
+  if (payLast) { setWho('p', payLast.w); SRC.p.val = payLast.v === 'cash' ? ['cash', 'cash'] : payLast.w ? [null, payLast.v] : [payLast.v, null]; drawSrc('p'); }
+  $('#pallw').hidden = !n; $('#pall').checked = false; $('#palln').textContent = String(n);
+  $('#pdlg').showModal();
+}
+$('#pcancel').onclick = () => $('#pdlg').close();
+// Closed without an answer: the circle goes back to unticked.
+$('#pdlg').addEventListener('close', () => render());
+$('#pform').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = payAsk, it = q && items.get(q.id), v = srcOf('p'), w = whoOf('p');
+  payAsk = null;
+  // Ticked on the other phone while the question was open: it has already been taken from an account.
+  if (q && q.key === curKey && paid.has(q.id)) toast('Platba je už odškrtnutá');
+  else if (it && me && canWrite) {
+    if (v) payLast = { v, w };
+    const more = $('#pall').checked ? unasked(q.id) : [];
+    const now = setBill(it, v, w);
+    pay(q.id, now, q.key, [['set', 'items/' + q.id, now], ...more.map(x => ['set', 'items/' + x, setBill(items.get(x), v, w)])]);
+  }
+  $('#pdlg').close();
 });
 
 $('#prev').onclick = () => { off--; subPeriod(); render(); };
@@ -789,7 +866,7 @@ $('#blogout').onclick = () => {
 
 function exportData() {
   const it = {};
-  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null, per: Object.keys(perOf(v)).length ? perOf(v) : null };
+  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null, per: Object.keys(perOf(v)).length ? perOf(v) : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : typeof v.acc === 'string' ? { acc: v.acc } : {}) };
   return JSON.stringify({ rozpocet: 1, settings: { payday: S.payday, reserve: S.reserve }, items: it });
 }
 $('#bexp').onclick = async () => {
@@ -810,7 +887,7 @@ function parseImport(o) {
     const na = v.next ? parseAmt(v.next.amount) : NaN;
     const next = v.next && typeof v.next.from === 'string' && KEY.test(v.next.from) && na >= 0 ? { amount: na, from: v.next.from } : null;
     const per = perOf(v);
-    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next, per: Object.keys(per).length ? per : null }]);
+    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next, per: Object.keys(per).length ? per : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : v.acc === '' || (typeof v.acc === 'string' && ID.test(v.acc)) ? { acc: v.acc } : {}) }]);
   }
   if (o.settings && typeof o.settings === 'object') {
     const p = Math.round(num(o.settings.payday));
@@ -902,7 +979,7 @@ const syncMonth = () => {
   // The amount for the shown period alone: any item paid or received monthly, and only while it counts.
   // Income has no usual amount: it is only ever entered for a month.
   $('#dpw').hidden = !inc && (!editId || g === 'rocne' || (monthly(g) && !$('#dcount').checked));
-  $('#damtw').hidden = $('#dchg').hidden = inc; $('#damt').required = !inc;
+  $('#damtw').hidden = $('#dchg').hidden = $('#dwhow').hidden = inc; $('#damt').required = !inc;
   $('#dphint').textContent = inc ? 'Koľko prišlo v tomto období. Ostatné mesiace sa zadávajú zvlášť.' : 'Platí len pre toto obdobie, ostatné mesiace sa nezmenia. Prázdne = bežná suma.';
   if (inc && !editId && !perDirty) $('#dpamt').value = '';
 };
@@ -941,6 +1018,7 @@ function openDlg(id, grp) {
   $('#dcount').checked = !(id && skip.has(id));
   perDirty = false; perHad = !!(it && hasPer(it, editKey));
   $('#dpamt').value = it && (perHad || !incAsk(it, editKey)) ? fmtAmt(amountFor(it, editKey)) : '';
+  SRC.d.open = billSrc(it || {}) === null; SRC.d.done = !!id && paid.has(id) && !took(paid.get(id)); startBill('d', it || {});
   syncMonth(); $('#dlg').showModal();
 }
 $('#dcancel').onclick = () => $('#dlg').close();
@@ -987,7 +1065,9 @@ $('#dform').addEventListener('submit', e => {
     // Empty, or (not for income) the same as the usual amount: the period goes back to the usual amount.
     if (!pt || (!inc && pv === (next && editKey >= next.from ? next.amount : amount))) delete per[editKey]; else per[editKey] = pv;
   }
-  const data = { ...(prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
+  // Not chosen: the payment stays as it was and asks when it is ticked.
+  const src = inc ? null : srcOf('d'), sw = whoOf('d'), srcNew = src !== null && (src !== billSrc(prev || {}) || (src === 'cash' && sw !== (prev.who === 1 ? 1 : 0)));
+  const data = { ...(srcNew ? setBill(prev || {}, src, sw) : prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
   $('#dlg').close();
   act((editId ? 'Úprava: ' : 'Nová položka: ') + name, () => {
     W.set('items/' + id, data);
@@ -996,6 +1076,15 @@ $('#dform').addEventListener('submit', e => {
       const want = monthly(group) && !$('#dcount').checked;
       if (want && !was) W.set(path, { by: myName(), at: Date.now() });
       else if (!want && was) W.del(path);
+      const p = editKey === curKey ? paid.get(id) : null, pp = `periods/${editKey}/paid/${id}`;
+      // Switched off for this period (or turned into income), it is not paid: what it took goes back.
+      if (p && (want || inc)) { W.del(pp); if (took(p)) pkAdd(effNeg(asOut(p))); }
+      // A ticked payment that took money follows its new amount and source; one that took nothing stays that way.
+      else if (took(p)) {
+        const { acc, pay, who, ...rest } = p, n = { ...(srcNew ? { ...rest, ...(src === 'cash' ? { pay: 'cash', who: sw } : src ? { acc: src } : {}) } : p), amount: amountFor(data, editKey) };
+        const d = effDiff(asOut(n), asOut(p));
+        if (srcNew || n.amount !== p.amount) { W.set(pp, n); pkAdd(d); }
+      }
     }
   });
 });
@@ -1005,6 +1094,7 @@ function delTx(key, id) {
   const t = key === curKey ? tx.get(id) : null; if (!t) return;
   const path = `periods/${key}/tx/${id}`, label = txLabel(t);
   const sid = act('Zmazaný zápis: ' + label, () => { toTrash(path, { ...t }, 'tx', label); pkAdd(effNeg(t)); });
+  tx.delete(id); // at once, so a quick second tap does not give the money back twice
   toast('Zápis zmazaný', 'Späť', () => undo(sid));
 }
 function renderTrash() {

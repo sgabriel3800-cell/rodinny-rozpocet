@@ -122,7 +122,7 @@
           <div class="pkb"><button type="button" class="sec" id="mv-stash" data-move="stash">+ Odložiť</button><button type="button" class="sec" id="mv-unstash" data-move="unstash">− Zobrať</button></div>
         </div>
         <div class="pkt acct"><span>Účty</span><button type="button" class="lnk" id="accadd" data-acc="" hidden>+ Pridať účet</button></div>
-        <p class="mute small" id="acchint" hidden>Pri každom účte vyber banku a napíš, koľko je na ňom teraz. Výdavky sa z neho potom odrátajú samé.</p>
+        <p class="mute small" id="acchint" hidden>Pri každom účte vyber banku a napíš, koľko je na ňom teraz. Výdavky a odškrtnuté platby sa z neho potom odrátajú samé.</p>
         <div id="accs"></div>
         <div class="pkb"><button type="button" class="sec" id="mv-save" data-move="save">+ Pripísať</button><button type="button" class="sec" id="mv-unsave" data-move="unsave">− Odpísať</button></div>
         <p class="mute small" id="pksum"></p>
@@ -161,7 +161,7 @@
       <p class="mute" id="pper"></p>
       <div class="prog"><i id="pbar"></i></div>
       <p id="ptxt"></p>
-      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená. Platbu, ktorá sa tento mesiac neplatí, vypneš cez ceruzku. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
+      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená – odráta sa z účtu, ktorý má priradený. Prvýkrát sa appka spýta, z ktorého. Platbu, ktorá sa tento mesiac neplatí, vypneš cez ceruzku. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
       <div id="groups"></div>
       <button type="button" class="ghost trashb" data-trash hidden>Nedávno zmazané</button>
     </div>
@@ -226,11 +226,16 @@
   <form id="dform" autocomplete="off">
     <h2 id="dtitle">Upraviť položku</h2>
     <label class="sw cnt" id="dcntw"><input type="checkbox" id="dcount"><span>Rátať v období <b id="dper"></b><small>Vypni, ak sa tento mesiac neplatí. Ostatné mesiace sa nezmenia.</small></span></label>
-    <label class="field" id="dpw">Suma v období <span id="dper2"></span> (€)<input class="in" id="dpamt" inputmode="decimal"><span class="hint" id="dphint"></span></label>
+    <label class="field" id="dpw"><span>Suma v období <span id="dper2"></span> (€)</span><input class="in" id="dpamt" inputmode="decimal"><span class="hint" id="dphint"></span></label>
     <label class="field">Názov<input class="in" id="dname" maxlength="60" required></label>
     <label class="field" id="damtw">Bežná suma mesačne / ročne (€)<input class="in" id="damt" inputmode="decimal" required></label>
     <label class="field">Skupina<select class="in" id="dgrp"></select></label>
     <label class="field" id="dmw">Mesiac splatnosti<select class="in" id="dmonth"></select></label>
+    <div class="field src" id="dwhow">
+      <div class="srch"><span id="dwhol">Platí sa z</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="dwh" id="dwh0" value="0"><label for="dwh0">Osoba 1</label><input type="radio" name="dwh" id="dwh1" value="1"><label for="dwh1">Osoba 2</label></div></div>
+      <div class="chips" id="dwhs" role="radiogroup" aria-labelledby="dwhol"></div>
+      <span class="hint" id="dwhh" hidden></span>
+    </div>
     <details id="dchg" class="chgbox">
       <summary>Naplánovať zmenu sumy</summary>
       <label class="field">Nová suma (€)<input class="in" id="dnext" inputmode="decimal" placeholder="nechaj prázdne = bez zmeny"></label>
@@ -280,13 +285,30 @@
   </form>
 </dialog>
 
+<dialog id="pdlg" aria-labelledby="ptitle">
+  <form id="pform" autocomplete="off">
+    <h2 id="ptitle"></h2>
+    <p class="mute" id="phelp"></p>
+    <div class="field src" id="pwhow">
+      <div class="srch"><span id="pwhol">Platí sa z</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="pwh" id="pwh0" value="0"><label for="pwh0">Osoba 1</label><input type="radio" name="pwh" id="pwh1" value="1"><label for="pwh1">Osoba 2</label></div></div>
+      <div class="chips" id="pwhs" role="radiogroup" aria-labelledby="pwhol"></div>
+      <span class="hint" id="pwhh" hidden></span>
+    </div>
+    <label class="sw cnt" id="pallw"><input type="checkbox" id="pall"><span>Použiť aj pre ostatné platby bez účtu (<b id="palln"></b>)<small>Pri každej to potom môžeš zmeniť cez ceruzku.</small></span></label>
+    <div class="drow">
+      <button type="button" class="sec" id="pcancel">Zrušiť</button>
+      <button class="pri">Zaplatené</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="adlg" aria-labelledby="atitle">
   <form id="aform" autocomplete="off">
     <h2 id="atitle">Upraviť účet</h2>
     <div class="field"><span id="awhol">Čí účet</span><div class="seg" role="radiogroup" aria-labelledby="awhol"><input type="radio" name="awh" id="awh0" value="0"><label for="awh0">Osoba 1</label><input type="radio" name="awh" id="awh1" value="1"><label for="awh1">Osoba 2</label></div></div>
     <label class="field">Banka<select class="in" id="abank"></select></label>
     <label class="field" id="anamew">Názov účtu<input class="in" id="aname" maxlength="30" placeholder="napr. názov banky"></label>
-    <label class="field">Koľko je na účte teraz (€)<input class="in" id="abal" inputmode="decimal" placeholder="0,00"><span class="hint">Výdavky zapísané z tohto účtu sa odrátajú samé. Oprava sumy nemení to, čo zostáva do výplaty.</span></label>
+    <label class="field">Koľko je na účte teraz (€)<input class="in" id="abal" inputmode="decimal" placeholder="0,00"><span class="hint">Výdavky a odškrtnuté platby z tohto účtu sa odrátajú samé. Oprava sumy nemení to, čo zostáva do výplaty.</span></label>
     <div class="drow">
       <button type="button" class="danger" id="adel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Zmazať účet</button>
       <span class="sp"></span>
