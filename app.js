@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 29;
+const BUILD = 30;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -331,6 +331,24 @@ function plabel(P) {
   return `${short(P.start)} – ${short(e)}${y}`;
 }
 
+// items.day: the day of the month a payment goes out, 1–31; a shorter month uses its last day. 0 = not set.
+const dayOf = it => { const d = Math.round(num(it.day)); return d >= 1 && d <= 31 ? d : 0; };
+const dm = d => `${d.getDate()}.\u00a0${d.getMonth() + 1}.`;
+// The date a payment goes out in period P, or null (no day set, or a yearly payment due at another time).
+function dueIn(it, P) {
+  const d = dayOf(it), ym = grpOf(it) === 'rocne' ? Math.round(num(it.month)) : 0;
+  if (!d) return null;
+  for (let i = 0; i < 2; i++) {
+    const y = P.start.getFullYear(), m = P.start.getMonth() + i, x = new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()));
+    if (x >= P.start && x < P.end && (grpOf(it) !== 'rocne' || x.getMonth() + 1 === ym)) return x;
+  }
+  return null;
+}
+function dueText(x) {
+  const n = Math.round((x - today0()) / 864e5);
+  return n < 0 ? `<span class="late">mala odísť ${dm(x)}</span>` : 'odchádza ' + (n === 0 ? 'dnes' : n === 1 ? 'zajtra' : dm(x));
+}
+
 /* ---------- messages ---------- */
 function banner(m) { const b = $('#banner'); b.textContent = m; b.hidden = !m; }
 function netBanner() {
@@ -606,14 +624,16 @@ function renderPlatby(c) {
   const list = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
   $('#groups').innerHTML = GR.map(g => {
     const rows = list.filter(([, it]) => grpOf(it) === g.id);
+    // In the order they go out; those without a day stay at the end as they were.
+    if (monthly(g.id)) rows.sort((a, b) => (dueIn(a[1], P) || P.end) - (dueIn(b[1], P) || P.end));
     const mon = monthly(g.id), sum = rows.reduce((a, [id, it]) => a + (mon && skip.has(id) ? 0 : amountFor(it, P.key)), 0);
     const li = rows.map(([id, it]) => {
       const sk = mon && skip.has(id), chk = g.id !== 'prijem' && !sk;
-      const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month));
+      const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month)), due = dueIn(it, P), day = dayOf(it);
       const sub = g.id === 'rocne'
-        ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + MN[m - 1] + (months.has(m - 1) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
+        ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + (day ? `${Math.min(day, new Date(2028, m, 0).getDate())}. ${m}.` : MN[m - 1]) + ((day ? due : months.has(m - 1)) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : incAsk(it, P.key) ? 'za toto obdobie ešte nezadané' : 'bežná suma')
-        : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : 'mesačne';
+        : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : due ? dueText(due) : 'mesačne';
       const from = !chk ? '' : p ? (took(paid.get(id)) ? billText(paid.get(id)) : '') : billSrc(it) ? billText(it) : '';
       const nx = g.id === 'prijem' ? null : nextOf(it), own = hasPer(it, P.key) && g.id !== 'prijem';
       const chg = (own ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
@@ -629,6 +649,7 @@ function renderPlatby(c) {
       : `<p class="mute small note">Mesačne odložiť ${eur(sum / 12)} – ${S.reserve ? 'zarátané v rozpočte' : 'nezarátané, zapneš v Nastaveniach'}. Keď ročnú platbu zaplatíš, odškrtni ju – odráta sa z toho mesiaca.</p>`;
     return `<section class="grp" style="--c:${g.c}"><h3><span>${g.name}</span><span>${eur(sum)}${g.id === 'rocne' ? ' / rok' : ''}</span></h3>${rows.length ? `<ul class="line">${li}</ul>` : `<p class="empty">${itemsLoaded ? 'Žiadne položky' : 'Načítavam…'}</p>`}${foot}${canWrite && g.id === 'prijem' && rows.length ? '<button class="addi" data-incask>Zadať príjem za mesiac</button>' : ''}${canWrite ? `<button class="addi" data-add="${g.id}">+ Pridať ${g.id === 'prijem' ? 'príjem' : 'položku'}</button>` : ''}</section>`;
   }).join('');
+  $('#oopen').hidden = !canWrite || !list.some(([, it]) => monthly(grpOf(it)));
 }
 
 function renderSet() {
@@ -866,7 +887,7 @@ $('#blogout').onclick = () => {
 
 function exportData() {
   const it = {};
-  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null, per: Object.keys(perOf(v)).length ? perOf(v) : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : typeof v.acc === 'string' ? { acc: v.acc } : {}) };
+  for (const [id, v] of items) it[id] = { name: String(v.name || ''), amount: num(v.amount), group: grpOf(v), order: num(v.order), month: v.month ? Math.round(num(v.month)) : null, day: dayOf(v) || null, next: nextOf(v) ? { amount: num(v.next.amount), from: v.next.from } : null, per: Object.keys(perOf(v)).length ? perOf(v) : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : typeof v.acc === 'string' ? { acc: v.acc } : {}) };
   return JSON.stringify({ rozpocet: 1, settings: { payday: S.payday, reserve: S.reserve }, items: it });
 }
 $('#bexp').onclick = async () => {
@@ -887,7 +908,7 @@ function parseImport(o) {
     const na = v.next ? parseAmt(v.next.amount) : NaN;
     const next = v.next && typeof v.next.from === 'string' && KEY.test(v.next.from) && na >= 0 ? { amount: na, from: v.next.from } : null;
     const per = perOf(v);
-    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, next, per: Object.keys(per).length ? per : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : v.acc === '' || (typeof v.acc === 'string' && ID.test(v.acc)) ? { acc: v.acc } : {}) }]);
+    out.push(['items/' + id, { name: v.name.trim().slice(0, 60), amount, group: GR.some(g => g.id === v.group) ? v.group : 'nutne', order: num(v.order), month: m >= 1 && m <= 12 ? m : null, day: dayOf(v) || null, next, per: Object.keys(per).length ? per : null, ...(v.pay === 'cash' ? { pay: 'cash', who: v.who === 1 ? 1 : 0 } : v.acc === '' || (typeof v.acc === 'string' && ID.test(v.acc)) ? { acc: v.acc } : {}) }]);
   }
   if (o.settings && typeof o.settings === 'object') {
     const p = Math.round(num(o.settings.payday));
@@ -968,14 +989,35 @@ $('#inext').onclick = () => { if (saveInc()) { incOff++; fillInc(); } };
 $('#icancel').onclick = () => $('#idlg').close();
 $('#iform').addEventListener('submit', e => { e.preventDefault(); if (saveInc()) $('#idlg').close(); });
 
+/* ---------- days the payments go out, all at once ---------- */
+const DAYS = f => Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${f(i + 1)}</option>`).join('');
+$('#oopen').onclick = () => {
+  if (!me || !canWrite) return;
+  const all = [...items].sort((a, b) => num(a[1].order) - num(b[1].order) || String(a[1].name).localeCompare(String(b[1].name), 'sk'));
+  $('#ofields').innerHTML = GR.filter(g => monthly(g.id)).flatMap(g => all.filter(([, it]) => grpOf(it) === g.id)).map(([id, it]) =>
+    `<label class="oday"><span>${esc(it.name)}<small>${eur(amountFor(it, curKey))}</small></span><select class="in" data-oday="${esc(id)}" data-was="${dayOf(it) || ''}"><option value="">–</option>${DAYS(i => i === 31 ? 'posledný' : i + '.')}</select></label>`).join('');
+  for (const el of document.querySelectorAll('#ofields select')) el.value = el.dataset.was;
+  $('#odlg').showModal();
+};
+$('#ocancel').onclick = () => $('#odlg').close();
+$('#oform').addEventListener('submit', e => {
+  e.preventDefault();
+  // Only what was changed here, so nothing set meanwhile on the other phone is overwritten.
+  const ch = [...document.querySelectorAll('#ofields select')].filter(el => el.value !== el.dataset.was && items.has(el.dataset.oday))
+    .map(el => ['set', 'items/' + el.dataset.oday, { ...items.get(el.dataset.oday), day: +el.value || null }]);
+  if (ch.length && me && canWrite) { act('Dni platieb', () => W.batch(ch)); toast('Dni platieb uložené'); }
+  $('#odlg').close();
+});
+
 /* ---------- item dialog ---------- */
 $('#dgrp').innerHTML = GR.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
 $('#dmonth').innerHTML = '<option value="">neurčený</option>' + MN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+$('#dday').innerHTML = '<option value="">neurčené</option>' + DAYS(i => i === 31 ? 'posledný deň v mesiaci' : i + '. deň v mesiaci');
 let editId = null, editKey = '', perDirty = false, perHad = false;
 const fmtAmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
 const syncMonth = () => {
   const g = $('#dgrp').value, inc = g === 'prijem';
-  $('#dmw').hidden = g !== 'rocne'; $('#dcntw').hidden = !editId || !monthly(g);
+  $('#dmw').hidden = g !== 'rocne'; $('#ddw').hidden = inc || (g === 'rocne' && !$('#dmonth').value); $('#ddl').textContent = g === 'rocne' ? 'Deň splatnosti' : 'Kedy odchádza'; $('#dcntw').hidden = !editId || !monthly(g);
   // The amount for the shown period alone: any item paid or received monthly, and only while it counts.
   // Income has no usual amount: it is only ever entered for a month.
   $('#dpw').hidden = !inc && (!editId || g === 'rocne' || (monthly(g) && !$('#dcount').checked));
@@ -983,7 +1025,7 @@ const syncMonth = () => {
   $('#dphint').textContent = inc ? 'Koľko prišlo v tomto období. Ostatné mesiace sa zadávajú zvlášť.' : 'Platí len pre toto obdobie, ostatné mesiace sa nezmenia. Prázdne = bežná suma.';
   if (inc && !editId && !perDirty) $('#dpamt').value = '';
 };
-$('#dgrp').onchange = syncMonth;
+$('#dgrp').onchange = $('#dmonth').onchange = syncMonth;
 $('#dcount').addEventListener('change', syncMonth);
 // Until the period amount is typed in, it follows the usual amount (and a planned change that applies then).
 function syncPer() {
@@ -1009,6 +1051,7 @@ function openDlg(id, grp) {
   $('#damt').value = it ? String(num(it.amount)).replace('.', ',') : '';
   $('#dgrp').value = it ? grpOf(it) : (grp || 'nutne');
   $('#dmonth').value = it && it.month ? String(Math.round(num(it.month))) : '';
+  $('#dday').value = it && dayOf(it) ? String(dayOf(it)) : '';
   const nx = it ? nextOf(it) : null;
   $('#dnext').value = nx ? String(num(nx.amount)).replace('.', ',') : '';
   fillFrom(nx ? nx.from : '');
@@ -1067,7 +1110,7 @@ $('#dform').addEventListener('submit', e => {
   }
   // Not chosen: the payment stays as it was and asks when it is ticked.
   const src = inc ? null : srcOf('d'), sw = whoOf('d'), srcNew = src !== null && (src !== billSrc(prev || {}) || (src === 'cash' && sw !== (prev.who === 1 ? 1 : 0)));
-  const data = { ...(srcNew ? setBill(prev || {}, src, sw) : prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
+  const data = { ...(srcNew ? setBill(prev || {}, src, sw) : prev || {}), name, amount, group, month: group === 'rocne' && mv ? +mv : null, day: $('#ddw').hidden ? null : +$('#dday').value || null, next, per: Object.keys(per).length ? per : null, order: prev ? num(prev.order) : Date.now() };
   $('#dlg').close();
   act((editId ? 'Úprava: ' : 'Nová položka: ') + name, () => {
     W.set('items/' + id, data);

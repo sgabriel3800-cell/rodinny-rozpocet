@@ -212,6 +212,13 @@ li.skip .stn{width:22px;height:22px;margin:0 4px;border-width:4px;border-color:v
 .amt2{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .addi{margin:4px 0 0 44px;min-height:44px;border:0;background:none;color:var(--bluet);font-weight:800;padding:0}
 .grp .note{margin:6px 0 0 44px}
+#oopen{margin-top:10px}
+.late{color:var(--red);font-weight:700}
+.oday{display:flex;align-items:center;gap:12px;padding:6px 0;font-weight:600}
+.oday+.oday{border-top:1px solid var(--line)}
+.oday span{flex:1;min-width:0;overflow-wrap:anywhere}
+.oday small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.oday select{flex:none;width:122px}
 .chg{display:block;color:var(--bluet);font-weight:600}
 .chgbox summary{min-height:44px;display:flex;align-items:center;font-weight:800;color:var(--bluet);cursor:pointer}
 .chgbox[open]{display:grid;gap:14px}
@@ -245,7 +252,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .xl .xt{border-top:2px solid var(--ink);margin-top:10px;padding-top:12px;font-size:20px;font-weight:800}
 .xnote{font-size:14px;display:grid;gap:6px}
 .xnote p{margin:0}
-#dform,#tform,#cform,#mform,#iform,#aform,#pform{display:grid;gap:14px}
+#dform,#tform,#cform,#mform,#iform,#aform,#pform,#oform{display:grid;gap:14px}
 .inav{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border-radius:14px;padding:2px}
 .inav b{text-align:center;flex:1}
 .ifields{display:grid;gap:14px}
