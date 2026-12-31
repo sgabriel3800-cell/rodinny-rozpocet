@@ -80,8 +80,11 @@
             <input type="radio" name="typ" id="tAtm" value="atm"><label for="tAtm">Výber</label>
           </div>
           <label class="amt"><input id="amt" inputmode="decimal" placeholder="0,00" aria-label="Suma v eurách" enterkeyhint="done"><span>€</span></label>
-          <label class="sw" id="cashw"><input type="checkbox" id="cash"><span id="cashl">Platené v hotovosti</span></label>
-          <div class="field" id="whow"><span id="whol">Čia peňaženka</span><div class="seg" role="radiogroup" aria-labelledby="whol"><input type="radio" name="wh" id="wh0" value="0"><label for="wh0">Osoba 1</label><input type="radio" name="wh" id="wh1" value="1"><label for="wh1">Osoba 2</label></div></div>
+          <div class="field src" id="whow">
+            <div class="srch"><span id="whol">Z čoho platíš</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="wh" id="wh0" value="0"><label for="wh0">Osoba 1</label><input type="radio" name="wh" id="wh1" value="1"><label for="wh1">Osoba 2</label></div></div>
+            <div class="chips" id="whs" role="radiogroup" aria-labelledby="whol"></div>
+            <span class="hint" id="whh" hidden></span>
+          </div>
           <div class="chips" id="catw" role="radiogroup" aria-label="Kategória">
             <input type="radio" name="cat" id="c0" value="Potraviny" checked><label for="c0">Potraviny</label>
             <input type="radio" name="cat" id="c1" value="Domácnosť"><label for="c1">Domácnosť</label>
@@ -104,26 +107,24 @@
       </form>
 
       <section class="blk" id="cashsec">
-        <h2><button type="button" class="foldb" id="cashfold" data-fold="cash" aria-expanded="true" aria-controls="cashbody"><span class="ft">Hotovosť a úspory<small id="cashmini"></small></span><span class="chv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></h2>
+        <h2><button type="button" class="foldb" id="cashfold" data-fold="cash" aria-expanded="true" aria-controls="cashbody"><span class="ft">Hotovosť a účty<small id="cashmini"></small></span><span class="chv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></h2>
         <div id="cashbody">
-        <p class="mute pknow" id="pknow" hidden>Stav k dnešku – peňaženky a sporenie sa neviažu na obdobie.</p>
+        <p class="mute pknow" id="pknow" hidden>Stav k dnešku – peňaženky a účty sa neviažu na obdobie.</p>
         <p class="pkt">Peňaženky</p>
         <div class="pk2">
-          <div class="pk"><div class="pkh"><span id="pkn0">Osoba 1</span><button type="button" class="ic" id="bpk0" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk0">…</b></div>
-          <div class="pk"><div class="pkh"><span id="pkn3">Osoba 2</span><button type="button" class="ic" id="bpk3" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk3">…</b></div>
+          <div class="pk"><div class="pkh"><span id="pkn-main">Osoba 1</span><button type="button" class="ic" id="bpk-main" data-pocket="main" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk-main">…</b></div>
+          <div class="pk"><div class="pkh"><span id="pkn-main2">Osoba 2</span><button type="button" class="ic" id="bpk-main2" data-pocket="main2" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk-main2">…</b></div>
         </div>
         <p class="mute small" id="cashs"></p>
         <div class="pk">
-          <div class="pkh"><span>Odložená hotovosť</span><button type="button" class="ic" id="bpk1" aria-label="Opraviť odloženú sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
-          <b class="pkv" id="pk1">…</b>
+          <div class="pkh"><span>Odložená hotovosť</span><button type="button" class="ic" id="bpk-stash" data-pocket="stash" aria-label="Opraviť odloženú sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
+          <b class="pkv" id="pk-stash">…</b>
           <div class="pkb"><button type="button" class="sec" id="mv-stash" data-move="stash">+ Odložiť</button><button type="button" class="sec" id="mv-unstash" data-move="unstash">− Zobrať</button></div>
         </div>
-        <p class="pkt">Sporenie</p>
-        <div class="pk2">
-          <div class="pk"><div class="pkh"><span id="pkn2">Osoba 1</span><button type="button" class="ic" id="bpk2" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk2">…</b></div>
-          <div class="pk"><div class="pkh"><span id="pkn4">Osoba 2</span><button type="button" class="ic" id="bpk4" aria-label="Opraviť sumu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><b class="pkv" id="pk4">…</b></div>
-        </div>
-        <div class="pkb"><button type="button" class="sec" id="mv-save" data-move="save">+ Vložiť</button><button type="button" class="sec" id="mv-unsave" data-move="unsave">− Vybrať</button></div>
+        <div class="pkt acct"><span>Účty</span><button type="button" class="lnk" id="accadd" data-acc="" hidden>+ Pridať účet</button></div>
+        <p class="mute small" id="acchint" hidden>Pri každom účte vyber banku a napíš, koľko je na ňom teraz. Výdavky sa z neho potom odrátajú samé.</p>
+        <div id="accs"></div>
+        <div class="pkb"><button type="button" class="sec" id="mv-save" data-move="save">+ Pripísať</button><button type="button" class="sec" id="mv-unsave" data-move="unsave">− Odpísať</button></div>
         <p class="mute small" id="pksum"></p>
         </div>
       </section>
@@ -183,8 +184,8 @@
       </label>
       <button type="button" class="sec" id="blogout">Odhlásiť sa</button>
 
-      <h2>Peňaženky a sporenie</h2>
-      <p class="mute">Každý z vás má vlastnú peňaženku a sporenie, odložená hotovosť je spoločná. Mená sa zobrazia v appke u oboch.</p>
+      <h2>Peňaženky a účty</h2>
+      <p class="mute">Každý z vás má vlastnú peňaženku a účty, odložená hotovosť je spoločná. Účty pridáš a upravíš na Prehľade. Mená sa zobrazia v appke u oboch.</p>
       <label class="field">Prvá osoba<input class="in" id="pn0" maxlength="20" autocomplete="off" placeholder="napr. meno"></label>
       <label class="field">Druhá osoba<input class="in" id="pn1" maxlength="20" autocomplete="off" placeholder="napr. meno"></label>
       <div class="field"><span id="msl">Ja som</span><div class="seg" role="radiogroup" aria-labelledby="msl">
@@ -192,7 +193,7 @@
         <input type="radio" name="meslot" id="ms1" value="1"><label for="ms1">Druhá osoba</label>
       </div></div>
       <button type="button" class="sec" id="bpeople">Uložiť mená</button>
-      <label class="sw cnt"><input type="checkbox" id="showcash" checked><span>Ukázať hotovosť a úspory na Prehľade<small>Platí len v tomto telefóne. Vypni, ak nechceš, aby peňaženky a sporenie bolo vôbec vidieť.</small></span></label>
+      <label class="sw cnt"><input type="checkbox" id="showcash" checked><span>Ukázať hotovosť a účty na Prehľade<small>Platí len v tomto telefóne. Vypni, ak nechceš, aby bolo peňaženky a účty vôbec vidieť.</small></span></label>
 
       <h2>Záloha a import</h2>
       <p class="mute">Záloha skopíruje všetky pravidelné platby a nastavenia ako text. Import ich z takého textu vloží späť – položky s rovnakým kódom prepíše, ostatné nechá. Rovnako vloží aj pripravené výdavky.</p>
@@ -248,13 +249,12 @@
   <form id="tform" autocomplete="off">
     <h2 id="ttitle">Upraviť zápis</h2>
     <label class="field">Typ<select class="in" id="ttype"></select></label>
-    <div class="seg" role="radiogroup" aria-label="Odkiaľ" id="tsrcw">
-      <input type="radio" name="tsrc" id="tW" value="cash"><label for="tW">Z peňaženky</label>
-      <input type="radio" name="tsrc" id="tA" value="acct"><label for="tA">Z účtu</label>
-    </div>
     <label class="field">Suma (€)<input class="in" id="tamt" inputmode="decimal" required></label>
-    <label class="sw" id="tcashw"><input type="checkbox" id="tcash"><span id="tcashl">Platené v hotovosti</span></label>
-    <div class="field" id="twhow"><span id="twhol">Čia peňaženka</span><div class="seg" role="radiogroup" aria-labelledby="twhol"><input type="radio" name="twh" id="twh0" value="0"><label for="twh0">Osoba 1</label><input type="radio" name="twh" id="twh1" value="1"><label for="twh1">Osoba 2</label></div></div>
+    <div class="field src" id="twhow">
+      <div class="srch"><span id="twhol">Z čoho platíš</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="twh" id="twh0" value="0"><label for="twh0">Osoba 1</label><input type="radio" name="twh" id="twh1" value="1"><label for="twh1">Osoba 2</label></div></div>
+      <div class="chips" id="twhs" role="radiogroup" aria-labelledby="twhol"></div>
+      <span class="hint" id="twhh" hidden></span>
+    </div>
     <label class="field" id="tcatw">Kategória<select class="in" id="tcat"></select></label>
     <label class="field">Poznámka<input class="in" id="tnote" maxlength="120" placeholder="nepovinné"></label>
     <label class="field">Dátum<input class="in" id="tdate" type="date" required></label>
@@ -280,6 +280,22 @@
   </form>
 </dialog>
 
+<dialog id="adlg" aria-labelledby="atitle">
+  <form id="aform" autocomplete="off">
+    <h2 id="atitle">Upraviť účet</h2>
+    <div class="field"><span id="awhol">Čí účet</span><div class="seg" role="radiogroup" aria-labelledby="awhol"><input type="radio" name="awh" id="awh0" value="0"><label for="awh0">Osoba 1</label><input type="radio" name="awh" id="awh1" value="1"><label for="awh1">Osoba 2</label></div></div>
+    <label class="field">Banka<select class="in" id="abank"></select></label>
+    <label class="field" id="anamew">Názov účtu<input class="in" id="aname" maxlength="30" placeholder="napr. názov banky"></label>
+    <label class="field">Koľko je na účte teraz (€)<input class="in" id="abal" inputmode="decimal" placeholder="0,00"><span class="hint">Výdavky zapísané z tohto účtu sa odrátajú samé. Oprava sumy nemení to, čo zostáva do výplaty.</span></label>
+    <div class="drow">
+      <button type="button" class="danger" id="adel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Zmazať účet</button>
+      <span class="sp"></span>
+      <button type="button" class="sec" id="acancel">Zrušiť</button>
+      <button class="pri">Uložiť</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="xdlg" aria-labelledby="xtitle">
   <div class="xwrap">
     <h2 id="xtitle">Ako sa ráta zostatok</h2>
@@ -298,7 +314,7 @@
       <b id="iper"></b>
       <button type="button" class="ic" id="inext" aria-label="Ďalší mesiac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
-    <p class="mute small">Zadaj, koľko reálne prišlo. Kým pole necháš prázdne, počíta sa s bežnou sumou. Ostatné mesiace sa nezmenia.</p>
+    <p class="mute small">Zadaj, koľko reálne prišlo. Ostatné mesiace sa nezmenia.</p>
     <div id="ifields" class="ifields"></div>
     <div class="drow">
       <button type="button" class="sec" id="icancel">Zrušiť</button>
@@ -320,11 +336,11 @@
   <form id="mform" autocomplete="off">
     <h2 id="mtitle"></h2>
     <p class="mute" id="mhelp"></p>
-    <div class="seg" role="radiogroup" aria-label="Odkiaľ" id="msrcw">
-      <input type="radio" name="msrc" id="mW" value="cash"><label for="mW">Z peňaženky</label>
-      <input type="radio" name="msrc" id="mA" value="acct"><label for="mA">Z účtu</label>
+    <div class="field src" id="mwhow">
+      <div class="srch"><span id="mwhol">Z čoho platíš</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="mwh" id="mwh0" value="0"><label for="mwh0">Osoba 1</label><input type="radio" name="mwh" id="mwh1" value="1"><label for="mwh1">Osoba 2</label></div></div>
+      <div class="chips" id="mwhs" role="radiogroup" aria-labelledby="mwhol"></div>
+      <span class="hint" id="mwhh" hidden></span>
     </div>
-    <div class="field" id="mwhow"><span id="mwhol">Čie sporenie</span><div class="seg" role="radiogroup" aria-labelledby="mwhol"><input type="radio" name="mwh" id="mwh0" value="0"><label for="mwh0">Osoba 1</label><input type="radio" name="mwh" id="mwh1" value="1"><label for="mwh1">Osoba 2</label></div></div>
     <label class="field">Suma (€)<input class="in" id="mamt" inputmode="decimal" required></label>
     <label class="field">Poznámka<input class="in" id="mnote" maxlength="120" placeholder="nepovinné"></label>
     <label class="field">Dátum<input class="in" id="mdate" type="date" required></label>

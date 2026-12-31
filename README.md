@@ -43,16 +43,21 @@ Ročnú platbu odškrtnutú v období appka odráta z toho obdobia celú, namies
 
 Na deň = zostatok ÷ počet dní do ďalšej výplaty.
 
+## Peňaženky a účty
+
+Pri každom zápise sa vyberie, z ktorého účtu alebo peňaženky peniaze idú, a jeho zostatok sa podľa toho zmení. Výber z bankomatu presunie peniaze z účtu do peňaženky. Zostatky sa do sumy „Zostáva“ nepočítajú. Odškrtnutie pravidelnej platby ani zadanie mesačného príjmu stav účtu nemení – na to slúži **Pripísať** a **Odpísať**.
+
 ## Štruktúra dát (Firestore)
 
 | Cesta | Obsah |
 |---|---|
 | `items/{id}` | pravidelná platba alebo príjem: `name`, `amount`, `group` (`prijem`, `nutne`, `predplatne`, `uvery`, `rocne`), `order`, `month`, voliteľne `next: {amount, from: "RRRR-MM"}` – nová suma platná od daného obdobia, a `per: {"RRRR-MM": suma}` – suma len pre jedno obdobie. Príjem sa od obdobia 2027-01 zadáva za každé obdobie zvlášť: kým nie je v `per`, ráta sa 0 € |
 | `settings/main` | `payday` (1–28), `reserve` (odkladať na ročné platby) |
-| `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out`/`in`), `cat`, `note`, `date`, `by`, `at` |
+| `periods/{RRRR-MM}/tx/{id}` | zápis v období: `amount`, `type` (`out` výdavok, `in` príjem navyše, `atm` výber z bankomatu, `stash`/`unstash` odložená hotovosť, `save`/`unsave` pripísané na účet / odpísané z účtu), `cat`, `note`, `date`, `by`, `at`. Odkiaľ peniaze idú: `acc` (id účtu) alebo `pay: cash` (peňaženka) a `who` (0/1, čie to je). Zápis bez `acc` a `pay` vznikol pred účtami a nemení žiadny zostatok |
 | `periods/{RRRR-MM}/paid/{itemId}` | pravidelná alebo ročná platba odškrtnutá v období |
 | `periods/{RRRR-MM}/skip/{itemId}` | mesačná platba vypnutá v období (neráta sa) |
-| `cash/main` | `cents` – hotovosť v peňaženke v centoch; výber z bankomatu (`type: atm`) ju zvýši, zápis s `pay: cash` zníži |
-| `cash/main`, `cash/main2`, `cash/save`, `cash/save2`, `cash/stash` | `cents` – peňaženka a sporenie prvej a druhej osoby, spoločná odložená hotovosť; zápis s `who: 1` patrí druhej osobe. Sporenie (`save`/`unsave`) je len evidencia peňazí bokom – nemení rozpočet ani peňaženku |
+| `cash/main`, `cash/main2`, `cash/stash` | `cents` – peňaženka prvej a druhej osoby, spoločná odložená hotovosť |
+| `cash/{id účtu}` | `cents` – zostatok na účte. `cash/save` a `cash/save2` sú prvé účty oboch osôb (predtým sporenie) |
+| `settings/accounts` | `list: [{id, who, name, gone}]` – účty v bankách; `gone` = zmazaný, zostáva len kvôli starým zápisom |
 | `settings/people` | `names` (mená dvoch osôb), `slots` (uid → 0/1, kto je kto) |
 | `trash/{id}` | zmazaná položka alebo zápis na 30 dní: `path`, `data`, `kind` (`item`/`tx`), `label`, `by`, `at`; obnovenie vráti `data` na `path` |
