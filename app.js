@@ -1,7 +1,7 @@
 import { configured, init, db, auth } from './store.js';
 
 // Shown in Nastavenia; keep equal to the number in sw.js VERSION.
-const BUILD = 30;
+const BUILD = 31;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -162,7 +162,7 @@ function drawSrc(g) {
   $(`#${s.id}ol`).textContent = s.type === 'atm' && !o.length ? 'Čia peňaženka' : q.q;
   hint.textContent = s.type === 'atm' ? `Peniaze pribudnú v peňaženke – ${pname(whoOf(g))}.`
     : s.type !== 'bill' ? (o.length ? '' : `${pname(whoOf(g))} zatiaľ nemá účet.`)
-    : v === null ? 'Zatiaľ nevybrané – appka sa spýta, keď platbu prvýkrát odškrtneš.' : v === '' ? 'Odškrtnutie nezmení stav žiadneho účtu.'
+    : v === null ? 'Zatiaľ nevybrané – kým nevyberieš, platba sa sama neodškrtne.' : v === '' ? 'Odškrtnutie nezmení stav žiadneho účtu.'
     : s.done ? 'V tomto období je už odškrtnutá. Z účtu sa odráta až pri ďalšom odškrtnutí.' : '';
   hint.hidden = !hint.textContent;
 }
@@ -199,7 +199,7 @@ function putSrc(d, g, old) {
 }
 // What a regular payment is paid from: an account, 'cash' (the wallet of it.who), '' = chosen not to count,
 // null = not chosen yet, or the account is gone.
-const billSrc = it => it.pay === 'cash' ? 'cash' : it.acc === '' ? '' : it.acc && accBy(it.acc) && !accBy(it.acc).gone ? it.acc : null;
+const billSrc = (it, l = accs) => it.pay === 'cash' ? 'cash' : it.acc === '' ? '' : it.acc && l.some(a => a.id === it.acc && !a.gone) ? it.acc : null;
 const setBill = ({ acc, pay, who, ...it }, v, w) => ({ ...it, ...(v === 'cash' ? { pay: 'cash', who: w } : { acc: v }) });
 const billText = o => o.pay === 'cash' ? 'hotovosť – ' + pname(o.who === 1 ? 1 : 0) : o.acc ? accText(o.acc) : '';
 function startBill(g, it) {
@@ -212,8 +212,8 @@ function startBill(g, it) {
 // exactly that. Without a source (ticked before the accounts, or not to be counted) it changes no balance.
 const took = p => !!p && (p.pay === 'cash' || !!p.acc);
 const asOut = p => ({ ...p, type: 'out' });
-function paidDoc(it, key) {
-  const v = billSrc(it), d = { by: myName(), at: Date.now() };
+function paidDoc(it, key, l = accs) {
+  const v = billSrc(it, l), d = { by: myName(), at: Date.now() };
   return v ? { ...d, amount: amountFor(it, key), ...(v === 'cash' ? { pay: 'cash', who: it.who === 1 ? 1 : 0 } : { acc: v }) } : d;
 }
 function nameWho() {
@@ -311,6 +311,7 @@ function renderUndo() {
   if (a.length) b.setAttribute('aria-label', 'Späť: ' + a[a.length - 1].label);
 }
 let S = { payday: 15, reserve: true }, setLoaded = false, itemsLoaded = false, itemsServer = false, txLoaded = false, paidLoaded = false;
+let autoTo = '', autoBusy = false, autoErr = false, autoRun = false, autoT = 0;
 let items = new Map(), tx = new Map(), paid = new Map(), skip = new Map(), off = 0, curKey = '', unTx = null, unPaid = null, unSkip = null, subs = [], timer = 0;
 // A monthly payment (not income, not yearly) can be switched off for one period: periods/{key}/skip/{itemId}.
 const monthly = k => k !== 'prijem' && k !== 'rocne';
@@ -347,6 +348,15 @@ function dueIn(it, P) {
 function dueText(x) {
   const n = Math.round((x - today0()) / 864e5);
   return n < 0 ? `<span class="late">mala odísť ${dm(x)}</span>` : 'odchádza ' + (n === 0 ? 'dnes' : n === 1 ? 'zajtra' : dm(x));
+}
+
+// Payments that go out after day `from` up to and including day `to` (YYYY-MM-DD): [id, item, period key], oldest first.
+function dueBetween(its, payday, from, to) {
+  const out = [], end = pYmd(to);
+  for (let P = periodOf(pYmd(from), payday); P.start <= end; P = periodOf(P.end, payday)) {
+    for (const [id, it] of its) { const x = grpOf(it) === 'prijem' ? null : dueIn(it, P); if (x && ymd(x) > from && ymd(x) <= to) out.push([id, it, P.key, ymd(x)]); }
+  }
+  return out.sort((a, b) => a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0);
 }
 
 /* ---------- messages ---------- */
@@ -629,18 +639,21 @@ function renderPlatby(c) {
     const mon = monthly(g.id), sum = rows.reduce((a, [id, it]) => a + (mon && skip.has(id) ? 0 : amountFor(it, P.key)), 0);
     const li = rows.map(([id, it]) => {
       const sk = mon && skip.has(id), chk = g.id !== 'prijem' && !sk;
-      const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month)), due = dueIn(it, P), day = dayOf(it);
+      const p = chk && paid.has(id), e = esc(id), m = Math.round(num(it.month)), due = dueIn(it, P), day = dayOf(it), src = billSrc(it);
       const sub = g.id === 'rocne'
         ? (p ? 'zaplatené z tohto mesiaca' : m >= 1 && m <= 12 ? 'splatnosť: ' + (day ? `${Math.min(day, new Date(2028, m, 0).getDate())}. ${m}.` : MN[m - 1]) + ((day ? due : months.has(m - 1)) ? '<span class="tag">v tomto období</span>' : '') : 'raz ročne')
         : g.id === 'prijem' ? (hasPer(it, P.key) ? '✓ zadané za toto obdobie' : incAsk(it, P.key) ? 'za toto obdobie ešte nezadané' : 'bežná suma')
-        : sk ? 'vypnuté v tomto období' : p ? 'zaplatené' : due ? dueText(due) : 'mesačne';
-      const from = !chk ? '' : p ? (took(paid.get(id)) ? billText(paid.get(id)) : '') : billSrc(it) ? billText(it) : '';
+        : sk ? 'vypnuté v tomto období' : p ? (paid.get(id).auto ? 'zaplatené automaticky' : 'zaplatené') : due ? dueText(due) : 'mesačne';
+      const from = !chk ? '' : p ? (took(paid.get(id)) ? billText(paid.get(id)) : '') : src ? billText(it) : due && src === null && accLoaded ? 'bez účtu' : '';
+      // Until it is known what has ticked itself today, also on the other phone, the due ones cannot be ticked by hand
+      // (it would be taken twice). Offline, or when the server does not answer, they can.
+      const wait = !p && due && due <= today0() && (autoBusy || (!autoErr && navigator.onLine && autoTo < ymd(today0())));
       const nx = g.id === 'prijem' ? null : nextOf(it), own = hasPer(it, P.key) && g.id !== 'prijem';
       const chg = (own ? `<span class="chg">len v tomto období · bežne ${eur(baseFor(it, P.key))}</span>` : '')
         + (nx && nx.from > P.key ? `<span class="chg">od ${keyLabel(nx.from)}: ${eur(nx.amount)}</span>` : '');
       const body = `<span class="nm">${esc(it.name)}<small>${sub}${from ? ' · ' + esc(from) : ''}${chg}</small></span>`;
       const main = chk
-        ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite && paidLoaded && accLoaded ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
+        ? `<label class="chk"><input type="checkbox" id="p-${e}" data-paid="${e}"${p ? ' checked' : ''}${canWrite && paidLoaded && accLoaded && !wait ? '' : ' disabled'}><span class="stn"></span>${body}</label>`
         : `<div class="chk"><span class="stn"></span>${body}</div>`;
       return `<li${p ? ' class="paid"' : sk ? ' class="skip"' : ''}>${main}<span class="amt2">${eur(amountFor(it, P.key))}</span>${canWrite ? `<span class="acts"><button class="ic" id="e-${e}" data-edit="${e}" aria-label="Upraviť ${esc(it.name)}">${IC.edit}</button><button class="ic" id="x-${e}" data-delitem="${e}" aria-label="Zmazať ${esc(it.name)}">${IC.del}</button></span>` : ''}</li>`;
     }).join('');
@@ -690,7 +703,7 @@ function subPeriod() {
 function stopData() {
   for (const u of subs) u(); subs = [];
   if (unTx) unTx(); if (unPaid) unPaid(); if (unSkip) unSkip(); unTx = unPaid = unSkip = null;
-  curKey = ''; items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); pk = new Map(); pkLoaded = false; accs = []; accLoaded = false; lastAccDoc = null; SRC.add.val = [null, null];
+  curKey = ''; autoTo = ''; autoErr = false; clearTimeout(autoT); items = new Map(); tx = new Map(); paid = new Map(); skip = new Map(); pk = new Map(); pkLoaded = false; accs = []; accLoaded = false; lastAccDoc = null; SRC.add.val = [null, null];
   people = { names: ['', ''], slots: {} }; peopleLoaded = peopleDirty = false;
   itemsLoaded = itemsServer = setLoaded = txLoaded = paidLoaded = false; noAccess = false; canWrite = true;
   clearTimeout(timer); banner('');
@@ -698,12 +711,12 @@ function stopData() {
 function startData() {
   stopData();
   netBanner();
-  timer = setTimeout(() => { if (!itemsServer && navigator.onLine && !noAccess) banner('Server zatiaľ neodpovedá – zobrazujem údaje uložené v telefóne.'); }, 10000);
+  timer = setTimeout(() => { if (!itemsServer && navigator.onLine && !noAccess) { banner('Server zatiaľ neodpovedá – zobrazujem údaje uložené v telefóne.'); autoErr = true; render(); } }, 10000);
   subs.push(db.collection('items').onSnapshot(s => {
     items = new Map(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache && !itemsServer) { itemsServer = true; clearTimeout(timer); netBanner(); }
     itemsLoaded = itemsServer || items.size > 0;
-    render();
+    render(); autoPay();
   }, rerr));
   subs.push(db.doc('settings/main').onSnapshot(s => {
     if (s.exists) {
@@ -727,6 +740,9 @@ function startData() {
     lastAccDoc = s.exists ? s.data() : null;
     accs = readAccs(lastAccDoc); accLoaded = true;
     render();
+  }, rerr));
+  subs.push(db.doc('settings/auto').onSnapshot(s => {
+    if (s.exists || !s.metadata.fromCache) { autoTo = upTo(s.exists ? s.data() : null); autoPay(); }
   }, rerr));
   subs.push(db.collection('cash').onSnapshot(s => {
     pk = new Map(s.docs.map(d => [d.id, num(d.data().cents) / 100]));
@@ -824,6 +840,54 @@ function unpay(id) {
   act('Zrušené odškrtnutie: ' + (it ? it.name : 'platba'), () => { W.del(`periods/${curKey}/paid/${id}`); if (took(p)) pkAdd(effNeg(asOut(p))); });
   paid.delete(id);
   if (took(p)) toast(`Pripísané späť ${eur(p.amount)} · ${billText(p)}`);
+}
+// On its day a payment with an account (or wallet, or "Neodrátať") ticks itself. There is no server to do it, so the
+// first phone opened that day does, and catches up on the days nobody opened the app. settings/auto.upTo is the last
+// day done: it is read and moved in the same transaction as the payments, so two phones never take the money twice,
+// and a payment unticked by hand stays unticked. Days before the feature started are left to be ticked by hand.
+const AUTO_START = '2026-12-31';
+const upTo = d => d && YMD.test(d.upTo) ? d.upTo : AUTO_START;
+async function autoPay() {
+  const to = ymd(today0()), who = me;
+  if (autoRun || !me || !canWrite || !itemsServer || !autoTo || autoTo >= to || !navigator.onLine) return;
+  autoRun = true; autoErr = false; clearTimeout(autoT);
+  let done = [];
+  try {
+    // Ticks made on this phone must reach the server first, also those made while waiting.
+    await db.settled();
+    autoBusy = true; render();
+    await db.settled();
+    const its = await db.fresh('items');
+    if (me !== who) return;
+    done = await db.transact(async t => {
+      const [a, m, l] = await Promise.all([t.get('settings/auto'), t.get('settings/main'), t.get('settings/accounts')]);
+      const from = upTo(a), list = readAccs(l), pd = Math.round(num(m && m.payday)), out = [], sum = {};
+      if (from >= to) return [];
+      const due = dueBetween(its, pd >= 1 && pd <= 28 ? pd : 15, from, to).filter(([, it, key]) => billSrc(it, list) !== null && amountFor(it, key) > 0);
+      const seen = await Promise.all(due.map(([id, , key]) => Promise.all([t.get(`periods/${key}/paid/${id}`), t.get(`periods/${key}/skip/${id}`)])));
+      due.forEach(([id, it, key], i) => {
+        if (seen[i][0] || (seen[i][1] && monthly(grpOf(it)))) return;
+        const d = { ...paidDoc(it, key, list), auto: true };
+        t.set(`periods/${key}/paid/${id}`, d);
+        for (const [k, v] of Object.entries(effs(asOut(d)))) sum[k] = (sum[k] || 0) + v;
+        out.push([it.name, amountFor(it, key)]);
+      });
+      for (const [k, v] of Object.entries(sum)) { const c = Math.round(v * 100); if (c) t.bump('cash/' + k, 'cents', c, { by: myName(), at: Date.now() }); }
+      t.set('settings/auto', { upTo: to, at: Date.now() });
+      return out;
+    });
+    // What is ticked now, so the list is right before it can be tapped again.
+    const k = curKey, p = await db.fresh(`periods/${k}/paid`);
+    if (k === curKey) paid = p;
+    autoTo = to;
+  } catch (e) {
+    // Offline or a slow server: nothing was changed, try again in a while.
+    autoErr = true; console.warn('auto', e && e.code); autoT = setTimeout(autoPay, 60000);
+  } finally { autoRun = autoBusy = false; render(); }
+  if (!done.length) return;
+  const n = done.length, see = ['Zobraziť', () => { location.hash = 'platby'; }];
+  if (n === 1) toast(`Samo sa odškrtlo: ${done[0][0]} ${eur(done[0][1])}`, ...see);
+  else toast(`${n} ${n < 5 ? 'platby sa odškrtli samé' : 'platieb sa odškrtlo samo'} · ${eur(done.reduce((a, x) => a + x[1], 0))}`, ...see);
 }
 let payAsk = null, payLast = null;
 const unasked = id => [...items].filter(([x, it]) => x !== id && grpOf(it) !== 'prijem' && billSrc(it) === null).map(([x]) => x);
@@ -1362,9 +1426,9 @@ $('#forgot').onclick = async () => {
 
 /* ---------- start ---------- */
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-addEventListener('online', netBanner);
+addEventListener('online', netBanner); addEventListener('online', () => autoPay());
 addEventListener('offline', netBanner);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { subPeriod(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { subPeriod(); render(); autoPay(); } });
 
 $('#date').value = ymd(today0());
 syncType(); route();

@@ -161,7 +161,7 @@
       <p class="mute" id="pper"></p>
       <div class="prog"><i id="pbar"></i></div>
       <p id="ptxt"></p>
-      <p class="mute small">Ťukni na krúžok, keď je platba zaplatená – odráta sa z účtu, ktorý má priradený. Prvýkrát sa appka spýta, z ktorého. Platbu, ktorá sa tento mesiac neplatí, vypneš cez ceruzku. Platí pre zobrazené obdobie – obdobie prepneš šípkami na Prehľade.</p>
+      <p class="mute small">Platba, ktorá má zadaný deň aj účet, sa v ten deň odškrtne sama a odráta sa z účtu. Ostatné odškrtni ťuknutím na krúžok, keď sú zaplatené. Platbu, ktorá sa tento mesiac neplatí, vypneš cez ceruzku. Obdobie prepneš šípkami na Prehľade.</p>
       <button type="button" class="ghost" id="oopen" hidden>Zadať dni platieb</button>
       <div id="groups"></div>
       <button type="button" class="ghost trashb" data-trash hidden>Nedávno zmazané</button>
@@ -232,7 +232,7 @@
     <label class="field" id="damtw">Bežná suma mesačne / ročne (€)<input class="in" id="damt" inputmode="decimal" required></label>
     <label class="field">Skupina<select class="in" id="dgrp"></select></label>
     <label class="field" id="dmw">Mesiac splatnosti<select class="in" id="dmonth"></select></label>
-    <label class="field" id="ddw"><span id="ddl">Kedy odchádza</span><select class="in" id="dday"></select></label>
+    <label class="field" id="ddw"><span id="ddl">Kedy odchádza</span><select class="in" id="dday"></select><span class="hint">V tento deň sa platba sama odškrtne a odráta z účtu nižšie.</span></label>
     <div class="field src" id="dwhow">
       <div class="srch"><span id="dwhol">Platí sa z</span><div class="seg" role="radiogroup" aria-label="Koho účet alebo peňaženka"><input type="radio" name="dwh" id="dwh0" value="0"><label for="dwh0">Osoba 1</label><input type="radio" name="dwh" id="dwh1" value="1"><label for="dwh1">Osoba 2</label></div></div>
       <div class="chips" id="dwhs" role="radiogroup" aria-labelledby="dwhol"></div>
@@ -290,7 +290,7 @@
 <dialog id="odlg" aria-labelledby="otitle">
   <form id="oform" autocomplete="off">
     <h2 id="otitle">Kedy platby odchádzajú</h2>
-    <p class="mute small">Vyber deň v mesiaci. Platby bez pevného dňa nechaj tak. Ročným platbám nastavíš mesiac a deň cez ceruzku.</p>
+    <p class="mute small">Vyber deň v mesiaci. V ten deň sa platba sama odškrtne a odráta z účtu, ktorý má priradený. Platby bez pevného dňa nechaj tak. Ročným platbám nastavíš mesiac a deň cez ceruzku.</p>
     <div id="ofields"></div>
     <div class="drow">
       <button type="button" class="sec" id="ocancel">Zrušiť</button>

@@ -3,7 +3,8 @@ import {
   initializeApp, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, sendPasswordResetEmail,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
-  doc, collection, setDoc, deleteDoc, onSnapshot, writeBatch, increment
+  doc, collection, setDoc, deleteDoc, onSnapshot, writeBatch, increment,
+  runTransaction, getDocsFromServer, waitForPendingWrites
 } from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -51,6 +52,17 @@ export const db = {
   batchSet(list) { const b = writeBatch(fs); for (const [p, d] of list) b.set(doc(fs, p), d); return b.commit(); },
   // Several writes that happen together or not at all: ['set', path, data] or ['del', path].
   batch(ops) { const b = writeBatch(fs); for (const [op, p, d] of ops) { if (op === 'del') b.delete(doc(fs, p)); else b.set(doc(fs, p), d); } return b.commit(); },
+  // The next three need the internet.
+  // Resolves when everything written on this phone so far has reached the server.
+  settled: () => waitForPendingWrites(fs),
+  // A collection as the server has it now: Map id → data.
+  fresh: async path => new Map((await getDocsFromServer(collection(fs, path))).docs.map(d => [d.id, d.data()])),
+  // Reads the server's data and writes in one step. If another phone changes what was read meanwhile, fn runs again.
+  transact: fn => runTransaction(fs, t => fn({
+    get: async p => { const s = await t.get(doc(fs, p)); return s.exists() ? s.data() : null; },
+    set: (p, d) => { t.set(doc(fs, p), d); },
+    bump: (p, field, n, extra) => { t.set(doc(fs, p), { ...extra, [field]: increment(n) }, { merge: true }); },
+  })),
 };
 
 export const auth = {
