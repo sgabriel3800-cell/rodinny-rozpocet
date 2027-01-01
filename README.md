@@ -66,23 +66,3 @@ Platba, ktorá má zadaný deň aj účet, sa v ten deň odškrtne sama. Appka n
 | `settings/accounts` | `list: [{id, who, name, gone}]` – účty v bankách; `gone` = zmazaný, zostáva len kvôli starým zápisom |
 | `settings/people` | `names` (mená dvoch osôb), `slots` (uid → 0/1, kto je kto) |
 | `trash/{id}` | zmazaná položka alebo zápis na 30 dní: `path`, `data`, `kind` (`item`/`tx`), `label`, `by`, `at`; obnovenie vráti `data` na `path` |
-
-# Jedálniček
-
-Druhá appka v tomto repozitári, v priečinku [`jedalnicek/`](jedalnicek): navrhuje celodenný jedálniček pre dvoch dospelých a malé dieťa, ku každému jedlu dá recept so surovinami, eviduje zásoby doma a robí nákupný zoznam. Adresa je `https://<používateľ>.github.io/<repozitár>/jedalnicek/`. Používa tú istú databázu, prihlásenie aj pravidlá Firestore ako rozpočet, netreba nič nastavovať. Na iPhone sa pridáva na plochu zvlášť a má vlastnú ikonu.
-
-- **Kalórie:** denný cieľ sa ráta z váhy, výšky, veku a pohybu (Mifflin–St Jeor), dieťa má orientačnú potrebu svojho veku. Deň sa delí 25 % raňajky, 10 % desiata, 30 % obed, 10 % olovrant, 25 % večera a množstvá v recepte sa prepočítajú tak, aby každý dostal porciu podľa svojho cieľa.
-- **Plán:** každé jedlo sa varí raz na 2 až 3 dni. Plánovač neopakuje jedlá zhruba mesiac, strieda druhy mäsa a prílohy, dá do týždňa rybu a strukoviny, najviac dvakrát červené mäso, nedáva veľa varenia na jeden deň a prednostne použije to, čo je doma.
-- **Hotovo** odráta suroviny zo zásob, odškrtnutie v nákupe ich do zásob pridá.
-- **Osobné údaje** (váha, výška, vek) sa zadávajú v appke a sú len vo Firestore, v kóde nie sú.
-- Recepty sú vlastné, písané pre túto appku. Ďalšie sa pridávajú v appke cez **Recepty → Pridať vlastný**.
-
-Súbory: `foods.js` potraviny a ich hodnoty na 100 g, `recipes.js` recepty (množstvá na 4 porcie), `plan.js` výpočty a plánovač bez obrazovky, `app.js` obrazovky. Kontrola receptov a výpočtov: `npm test`. Po zmene súborov zvýš `VERSION` v `jedalnicek/sw.js` a `BUILD` v `jedalnicek/app.js`; pri zmene `store.js`, `firebase-config.js` alebo `vendor/firebase.js` zvýš verziu oboch appiek.
-
-| Cesta | Obsah |
-|---|---|
-| `jedlo_nastavenia/main` | `people` (traja: `name`, `sex` `f`/`m`/`d`, `kg`, `cm`, `age`, `act`, `goal`, voliteľne `custom` kcal), `exclude` (čo sa neje), `banned` (recepty, ktoré sa nenavrhujú) |
-| `jedlo_plan/{RRRR-MM-DD_S}` | jedno varenie: `slot` (`R` raňajky, `D` desiata, `O` obed, `L` olovrant, `V` večera), `start`, `days`, `r` (recept), `cooked`, `used` (čo sa odrátalo zo zásob) |
-| `jedlo_zasoby/{potravina}` | `g` gramy, `null` = je toho dosť; `soon` = minúť čo najskôr; veci mimo databázy potravín majú `name` |
-| `jedlo_kosik/{potravina}` | kúpené `g`, alebo vlastná položka `name` a `done` |
-| `jedlo_recepty/{id}` | vlastný recept: `name`, `slots`, `ing` (na 4 porcie), `steps`, `text`, `portions`, `keep`, `total` |
