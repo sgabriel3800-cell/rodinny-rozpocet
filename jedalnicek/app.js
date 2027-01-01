@@ -440,7 +440,7 @@ $('#pform').addEventListener('submit', e => {
 });
 // Words that mean a whole group of foods.
 const MILK = ['mlieko', 'smotana', 'kyslasmotana', 'jogurt', 'greckyjogurt', 'kefir', 'tvaroh', 'cottage', 'syr', 'mozzarella', 'feta', 'parmezan', 'bryndza', 'cerstvysyr', 'maslo'];
-const WIDE = [[/^(ryb|morsk)/, ['losos', 'treska', 'tuniak']], [/^(orech|arasid)/, ['orechy', 'arasidove']], [/^(mliec|lakt)/, MILK], [/^(lepok|lepk|glut)/, ['chlieb', 'rozok', 'tortilla', 'knacke', 'gnocchi', 'cestoviny', 'bulgur', 'kuskus', 'krupy', 'krupica', 'muka', 'struhanka', 'vlocky']],
+const WIDE = [[/^(ryb|morsk)/, ['losos', 'treska']], [/^(orech|arasid)/, ['orechy', 'arasidove']], [/^(mliec|lakt)/, MILK], [/^(lepok|lepk|glut)/, ['chlieb', 'rozok', 'tortilla', 'knacke', 'gnocchi', 'cestoviny', 'bulgur', 'kuskus', 'krupy', 'krupica', 'muka', 'struhanka', 'vlocky']],
   [/^huby?$|^hub[ya]/, ['sampinony']], [/^(strukovin)/, ['cervenasosovica', 'sosovica', 'cicer', 'fazula', 'hrasok', 'tofu', 'fazulky']], [/^(maso|mäso)$/, ['kurprsia', 'kurstehna', 'mletemorka', 'morka', 'hovadzie', 'mlete', 'bravcove', 'sunka']], [/^sezam/, ['tahini']], [/^hovadz/, ['hovadzie', 'mlete']], [/^kur(a|c|aci)/, ['kurprsia', 'kurstehna']], [/^morc/, ['morka', 'mletemorka']], [/^sosovic/, ['sosovica', 'cervenasosovica']]];
 $('#xadd').addEventListener('submit', e => {
   e.preventDefault(); const add = [], bad = [];

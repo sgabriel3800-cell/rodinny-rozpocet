@@ -88,7 +88,6 @@ paradajkykonz|Krájané paradajky v konzerve|trv|24 1.2 4 0.2|.85|konzerva 400|4
 passata|Paradajková passata|trv|32 1.5 6 0.2|.85||500|passat, pasat, paradajk pyre
 pretlak|Paradajkový pretlak|trv|85 4.5 15 0.5|1||140|pretlak, paradajkov pretlak
 kokosmlieko|Kokosové mlieko|trv|180 1.7 2.7 18|.95|konzerva 400|400|kokosov mliek
-tuniak|Tuniak vo vlastnej šťave|trv|110 25 0 1|1|konzerva 110|110|tuniak
 uhorky|Kyslé uhorky|trv|15 0.6 3 0.1|1||350|kysl uhork, sterilizovan uhork, nakladan uhork
 olivy|Olivy|trv|150 1 1 15|1||200|=olivy, =oliv
 orechy|Vlašské orechy|trv|670 15 11 65|1||100|orech, vlassk orech

@@ -68,6 +68,13 @@ r('morcaci-segedin', 'Segedín z morky so zemiakmi', 'O', 'hydina', 'zemiaky', [
     'Smotanu rozmiešaj s múkou, vlej a 5 minút povar. Podávaj s varenými zemiakmi.'],
   'V chladničke 3 dni, na druhý deň je lepší. Dá sa zmraziť bez zemiakov.',
   'Kapusta je slaná, detskú porciu viac nariedi zemiakmi a už nesoľ.');
+r('kura-zapekane', 'Zapekané cestoviny s kuraťom a brokolicou', 'OV', 'hydina', 'cestoviny', [20, 45], 3,
+  'cestoviny 300, kurprsia 350, brokolica 400, mlieko 400, muka 30, maslo 25, syr 100, olej 10', 'soľ, čierne korenie, muškátový oriešok',
+  ['Cestoviny uvar o 2 minúty kratšie, posledné 3 minúty k nim pridaj brokolicu. Rúru predhrej na 200 °C.',
+    'Kura nakrájaj na kocky a na oleji ho opeč, kým nie je vnútri biele.',
+    'Z masla, múky a mlieka uvar bešamel a vmiešaj polovicu syra.',
+    'Všetko zmiešaj, daj do pekáča, posyp zvyškom syra a peč 20 minút dozlatista.'],
+  'V chladničke 3 dni, zohrievaj v rúre alebo mikrovlnke.', 'Mäso natrhaj na vlákna, cestoviny nakrájaj a brokolicu roztlač.');
 r('fasirky-morka', 'Morčacie fašírky z rúry s mrkvovou kašou', 'O', 'hydina', 'zemiaky', [25, 50], 3,
   'mletemorka 500, vlocky 60, vajcia 55, cibula 100, cuketa 150, zemiaky 800, mrkva 400, mlieko 150, maslo 25, olej 15', 'soľ, majorán, čierne korenie',
   ['Rúru predhrej na 200 °C. Cuketu nastrúhaj a vyžmýkaj, cibuľu nakrájaj nadrobno.',
@@ -156,13 +163,6 @@ r('losos-cestoviny', 'Cestoviny s lososom a špenátom', 'OV', 'ryba', 'cestovin
     'Pridaj špenát, nechaj ho zvädnúť, vlej smotanu a 2 minúty povar.',
     'Vmiešaj cestoviny, podľa potreby zrieď vodou z varenia a dochuť citrónom.'],
   'V chladničke 2 dni. Pri zohrievaní pridaj lyžicu mlieka.', 'Rozober lososa a skontroluj kosti. Zvyšok je mäkký.');
-r('tuniak-zapekane', 'Zapekané cestoviny s tuniakom a brokolicou', 'OV', 'ryba', 'cestoviny', [20, 45], 2,
-  'cestoviny 300, tuniak 220, brokolica 400, mlieko 400, muka 30, maslo 25, syr 100, kukurica 140', 'soľ, čierne korenie, muškátový oriešok',
-  ['Cestoviny uvar o 2 minúty kratšie, posledné 3 minúty k nim pridaj brokolicu. Rúru predhrej na 200 °C.',
-    'Z masla, múky a mlieka uvar bešamel a vmiešaj polovicu syra.',
-    'Zmiešaj cestoviny, brokolicu, tuniaka a kukuricu s omáčkou a daj do pekáča.',
-    'Posyp zvyškom syra a peč 20 minút dozlatista.'],
-  'V chladničke 2 dni, zohrievaj v rúre alebo mikrovlnke.', 'Kukuricu pre menšie dieťa vynechaj alebo roztlač.');
 r('treska-karfiol', 'Ryba zapečená s karfiolom a zemiakmi', 'OV', 'ryba', 'zemiaky', [20, 50], 2,
   'treska 600, zemiaky 800, karfiol 500, smotana 200, syr 80, citron 50, maslo 15', 'soľ, čierne korenie, kôpor, muškátový oriešok',
   ['Rúru predhrej na 190 °C. Zemiaky na tenké kolieska a karfiol na ružičky predvar 6 minút.',
@@ -375,12 +375,12 @@ r('hummus-chlieb', 'Hummus s chlebom a zeleninou', 'R', 'natierka', 'pecivo', [1
     'Pridávaj studenú vodu po lyžiciach, kým nie je hladký.',
     'Podávaj na chlebe s nakrájanou zeleninou.'],
   'V chladničke 3 dni v uzavretej nádobe.', 'Hladký hummus je pre dieťa vhodný, len menej cesnaku. Sezam je alergén.');
-r('tuniakova-natierka', 'Tuniaková nátierka', 'R', 'natierka', 'pecivo', [10, 10], 2,
-  'tuniak 220, cottage 180, cerstvysyr 80, kukurica 80, cibula 40, chlieb 400, uhorka 300', 'čierne korenie, citrónová šťava, kôpor',
-  ['Tuniaka sceď a roztlač vidličkou.',
-    'Zmiešaj s cottage, smotanovým syrom, nadrobno nakrájanou cibuľou a kukuricou.',
-    'Dochuť citrónom a kôprom. Podávaj na chlebe s uhorkou.'],
-  'V chladničke 2 dni.', 'Tuniak najviac raz týždenne. Kukuricu v detskej porcii roztlač.');
+r('fazulova-natierka', 'Fazuľová nátierka s paprikou', 'R', 'natierka', 'pecivo', [10, 10], 3,
+  'fazula 300, cerstvysyr 80, paprika 200, cibula 40, olej 15, chlieb 400, uhorka 200', 'soľ, sladká paprika, majorán, citrónová šťava',
+  ['Fazuľu prepláchni a rozmixuj so smotanovým syrom, olejom a korením.',
+    'Vmiešaj nadrobno nakrájanú cibuľu a polovicu papriky, dochuť citrónom.',
+    'Natieraj na chlieb, podávaj so zvyškom papriky a uhorkou.'],
+  'V chladničke 3 dni v uzavretej nádobe.', 'Detskú časť odlož bez cibule a soli, papriku nakrájaj nadrobno.');
 r('vajickova-natierka', 'Vajíčková nátierka s jogurtom', 'R', 'natierka', 'pecivo', [10, 20], 2,
   'vajcia 385, greckyjogurt 150, maslo 15, chlieb 400, paradajky 300, cibula 30', 'soľ, čierne korenie, horčica, pažítka',
   ['Vajcia var 10 minút, schlaď a olúp.',

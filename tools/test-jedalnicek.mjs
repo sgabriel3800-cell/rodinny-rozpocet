@@ -35,6 +35,11 @@ test('recipes are complete', () => {
   }
 });
 
+test('no tuna or other canned fish', () => {
+  for (const r of RECIPES) assert.ok(!/tuniak|sardin|makrel|ančovi|šprot/i.test(JSON.stringify(r)), r.id);
+  assert.ok(![...FOODS.keys()].includes('tuniak'));
+});
+
 test('targets', () => {
   assert.equal(people[0].kcal, 2010); assert.equal(people[1].kcal, 2610); assert.equal(people[2].kcal, 1100);
   assert.ok(P.target({ sex: 'f', kg: 50, cm: 150, age: 60, act: 1.4, goal: 0.5 }) >= P.bmr({ sex: 'f', kg: 50, cm: 150, age: 60 }) - 5);
@@ -81,8 +86,8 @@ test('planning again keeps cooked and running meals', () => {
 });
 
 test('foods to avoid never appear', () => {
-  const { set } = gen({ exclude: ['arasidove', 'orechy', 'losos', 'treska', 'tuniak'], banned: ['gulas'] });
-  for (const b of set) for (const [f] of byId.get(b.r).ing) assert.ok(!['arasidove', 'orechy', 'losos', 'treska', 'tuniak'].includes(f));
+  const { set } = gen({ exclude: ['arasidove', 'orechy', 'losos', 'treska'], banned: ['gulas'] });
+  for (const b of set) for (const [f] of byId.get(b.r).ing) assert.ok(!['arasidove', 'orechy', 'losos', 'treska'].includes(f));
 });
 
 test('food at home is used', () => {

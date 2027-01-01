@@ -101,7 +101,7 @@ export function cover(ing, stock) {
 }
 
 const MAINS = ['O', 'V'];
-const RARE = ['tuniak', 'cicer', 'tekvica', 'cvikla']; // not twice within a few days, not even at different meals
+const RARE = ['fazula', 'cicer', 'tekvica', 'cvikla']; // not twice within a few days, not even at different meals
 const eggs = r => r.ing.some(([f, g]) => f === 'vajcia' && g >= 200);
 const gapDays = (b, start, days) => { // full days between two cookings; 0 = they touch or overlap
   const e = endOf(b), e2 = addDays(start, days);
@@ -371,7 +371,7 @@ export function parseFoods(text) {
 
 /* ---------- own recipes ---------- */
 // Own recipes are kept with amounts for 4 portions like the built-in ones; what they are made of is guessed from the foods.
-const MAIN_OF = { kurprsia: 'hydina', kurstehna: 'hydina', mletemorka: 'hydina', morka: 'hydina', hovadzie: 'maso', mlete: 'maso', bravcove: 'maso', sunka: 'maso', losos: 'ryba', treska: 'ryba', tuniak: 'ryba',
+const MAIN_OF = { kurprsia: 'hydina', kurstehna: 'hydina', mletemorka: 'hydina', morka: 'hydina', hovadzie: 'maso', mlete: 'maso', bravcove: 'maso', sunka: 'maso', losos: 'ryba', treska: 'ryba',
   cervenasosovica: 'strukoviny', sosovica: 'strukoviny', cicer: 'strukoviny', fazula: 'strukoviny', tofu: 'strukoviny', vajcia: 'vajcia' };
 const SIDE_OF = { ryza: 'ryza', cestoviny: 'cestoviny', zemiaky: 'zemiaky', bataty: 'zemiaky', gnocchi: 'zemiaky', kuskus: 'kuskus', bulgur: 'obilniny', pohanka: 'obilniny', krupy: 'obilniny', pseno: 'obilniny', polenta: 'obilniny', chlieb: 'pecivo', rozok: 'pecivo', tortilla: 'pecivo' };
 const topOf = (ing, map) => { let b = '', k = 0; for (const [id, g] of ing) if (map[id]) { const v = g * FOODS.get(id).kcal; if (v > k) { k = v; b = map[id]; } } return b; };
