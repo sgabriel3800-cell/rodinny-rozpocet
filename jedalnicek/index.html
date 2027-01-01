@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jedálniček</title>
+<meta name="description" content="Rodinný jedálniček s receptami, zásobami a nákupným zoznamom.">
+<meta name="theme-color" content="#8a1c4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jedálniček">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="s-boot" class="gate"><p class="gtitle">Jedálniček</p></div>
+
+<section id="s-login" class="gate" hidden>
+  <form id="login" class="gbox" autocomplete="on">
+    <div class="gplates" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1 class="gtitle">Jedálniček</h1>
+    <p>Prihlás sa rovnakým e-mailom a heslom ako do Rodinného rozpočtu.</p>
+    <label class="gf">E-mail<input id="lemail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required></label>
+    <label class="gf">Heslo<input id="lpass" type="password" autocomplete="current-password" required></label>
+    <button class="gbtn" id="lbtn">Prihlásiť sa</button>
+    <p id="lerr" class="lerr" role="status"></p>
+    <button type="button" class="glink" id="forgot">Zabudnuté heslo?</button>
+  </form>
+</section>
+
+<div id="s-app" hidden>
+  <header class="top"><b class="brand" id="brand">Jedálniček</b><a class="gear" href="#nastavenia" aria-label="Nastavenia"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></a></header>
+  <div id="banner" class="banner" role="status" hidden></div>
+  <main>
+    <section id="v-dnes" class="view">
+      <div class="hero"><div class="wrap">
+        <div class="pnav">
+          <button id="dprev" aria-label="Predchádzajúci deň">‹</button>
+          <div><span id="dlabel"></span><button id="dnow" hidden>Dnes</button></div>
+          <button id="dnext" aria-label="Ďalší deň">›</button>
+        </div>
+        <div id="plates" class="plates"></div>
+      </div></div>
+      <div class="wrap" id="day"></div>
+    </section>
+
+    <section id="v-plan" class="view" hidden><div class="wrap">
+      <div class="vh"><h1>Plán</h1><button class="pri sm" data-act="gen">Navrhnúť</button></div>
+      <div class="wnav"><button id="wprev" aria-label="O týždeň skôr">‹</button><b id="wlabel"></b><button id="wnext" aria-label="O týždeň neskôr">›</button></div>
+      <div class="seg" role="radiogroup" aria-label="Ktoré jedlá ukázať">
+        <input type="radio" name="wk" id="wkM" checked><label for="wkM">Hlavné jedlá</label>
+        <input type="radio" name="wk" id="wkS"><label for="wkS">Desiata a olovrant</label>
+      </div>
+      <div id="week" class="week"></div>
+      <div id="legend" class="legend"></div>
+    </div></section>
+
+    <section id="v-zasoby" class="view" hidden><div class="wrap">
+      <h1>Čo máme doma</h1>
+      <form id="zadd" autocomplete="off">
+        <label class="field" for="ztext">Napíš alebo nadiktuj potraviny<textarea id="ztext" class="in ta" rows="2" placeholder="2 cibule, mlieko 1 l, 500 g kuracích pŕs"></textarea></label>
+        <p class="hint" id="zhint">Množstvo je nepovinné. Diktuje sa mikrofónom na klávesnici.</p>
+        <button class="pri">Pridať</button>
+      </form>
+      <div id="zquick" class="chipsb" aria-label="Časté potraviny"></div>
+      <div id="zcook"></div>
+      <div id="zlist"></div>
+    </div></section>
+
+    <section id="v-nakup" class="view" hidden><div class="wrap">
+      <h1>Nákup</h1>
+      <div class="seg" role="radiogroup" aria-label="Na koľko dní nakúpiť">
+        <input type="radio" name="nk" id="nk3"><label for="nk3">Na 3 dni</label>
+        <input type="radio" name="nk" id="nkA" checked><label for="nkA">Na celý plán</label>
+      </div>
+      <div id="nlist"></div>
+      <form id="nadd" class="two" autocomplete="off"><input class="in" id="ntext" maxlength="60" placeholder="Pridať na zoznam, napr. plienky" aria-label="Pridať na zoznam"><button class="sec">Pridať</button></form>
+    </div></section>
+
+    <section id="v-recepty" class="view" hidden><div class="wrap">
+      <div class="vh"><h1>Recepty</h1><button class="pri sm" data-act="own">Pridať vlastný</button></div>
+      <input class="in" id="rq" type="search" placeholder="Hľadať podľa názvu alebo suroviny" aria-label="Hľadať recept">
+      <div class="seg seg3" role="radiogroup" aria-label="Druh jedla">
+        <input type="radio" name="rk" id="rkM" value="OV" checked><label for="rkM">Hlavné</label>
+        <input type="radio" name="rk" id="rkR" value="R"><label for="rkR">Raňajky</label>
+        <input type="radio" name="rk" id="rkD" value="D"><label for="rkD">Desiata</label>
+      </div>
+      <div id="rlist"></div>
+    </div></section>
+
+    <section id="v-nastavenia" class="view" hidden><div class="wrap">
+      <h1>Nastavenia</h1>
+      <form id="pform" autocomplete="off">
+        <p class="mute">Z výšky, váhy, veku a pohybu sa vyráta denný príjem. Každý dostane takú porciu, aby sa doň zmestil.</p>
+        <div id="pfields"></div>
+        <button class="pri">Uložiť</button>
+      </form>
+      <h2>Čo nejeme</h2>
+      <p class="mute">Alergie a potraviny, ktoré nemáte radi. Recepty s nimi sa nebudú navrhovať.</p>
+      <form id="xadd" class="two" autocomplete="off"><input class="in" id="xtext" placeholder="napr. huby, orechy" aria-label="Čo nejeme"><button class="sec">Pridať</button></form>
+      <div id="xlist" class="chipsb"></div>
+      <div id="blist"></div>
+      <details class="calc"><summary>Ako sa to ráta</summary>
+        <p>Pokojová spotreba sa počíta vzorcom Mifflin–St Jeor a vynásobí sa pohybom. Pri chudnutí sa uberie 15 %, nikdy však nejde pod pokojovú spotrebu.</p>
+        <p>Deň sa delí na raňajky 25 %, desiatu 10 %, obed 30 %, olovrant 10 % a večeru 25 %. Kalórie receptov sú vyrátané zo surovín podľa priemerných hodnôt, počítaj s odchýlkou okolo 10 %.</p>
+        <p>Dieťa má orientačnú dennú potrebu svojho veku vrátane mlieka. Malé dieťa si množstvo určuje samo, nechaj ho jesť podľa chuti.</p>
+        <p>V tehotenstve, pri dojčení alebo pri chorobe si daj poradiť lekárom a zadaj vlastný denný cieľ.</p>
+      </details>
+      <h2>Účet</h2>
+      <p><span id="who"></span></p>
+      <button class="sec" id="out">Odhlásiť sa</button>
+      <p class="mute small">Verzia <span id="ver"></span></p>
+    </div></section>
+  </main>
+
+  <nav class="tabs" aria-label="Sekcie">
+    <a href="#dnes"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0zM9 20h6M9 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/></svg>Dnes</a>
+    <a href="#plan"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Plán</a>
+    <a href="#zasoby"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.5M9 13v3"/></svg>Zásoby</a>
+    <a href="#nakup"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.2L20 8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/></svg>Nákup</a>
+    <a href="#recepty"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5C17 4 14 4.5 12 6zM12 6v14"/></svg>Recepty</a>
+  </nav>
+</div>
+
+<dialog id="rdlg" class="sheet" aria-labelledby="rname"><div id="rbody"></div></dialog>
+
+<dialog id="sdlg" class="sheet" aria-labelledby="sname">
+  <div class="shead"><h2 id="sname"></h2><button class="x" data-act="close" aria-label="Zavrieť"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <input class="in" id="sq" type="search" placeholder="Hľadať" aria-label="Hľadať recept">
+  <div id="slist"></div>
+</dialog>
+
+<dialog id="gdlg" aria-labelledby="gname"><form id="gform" class="dform">
+  <h2 id="gname">Navrhnúť jedálniček</h2>
+  <div class="field"><span id="gfl">Od kedy</span><div class="seg" role="radiogroup" aria-labelledby="gfl"><input type="radio" name="gf" id="gf0" value="0"><label for="gf0">Od dnes</label><input type="radio" name="gf" id="gf1" value="1" checked><label for="gf1">Od zajtra</label></div></div>
+  <div class="field"><span id="gnl">Na koľko dní</span><div class="seg" role="radiogroup" aria-labelledby="gnl"><input type="radio" name="gn" id="gn7" value="7" checked><label for="gn7">7 dní</label><input type="radio" name="gn" id="gn14" value="14"><label for="gn14">14 dní</label></div></div>
+  <p class="mute" id="gnote"></p>
+  <div class="drow"><button type="button" class="sec" data-act="close">Zrušiť</button><button class="pri">Navrhnúť</button></div>
+</form></dialog>
+
+<dialog id="zdlg" aria-labelledby="zname"><form id="zform" class="dform" autocomplete="off">
+  <h2 id="zname"></h2>
+  <label class="field">Koľko máme<input class="in" id="zg" placeholder="napr. 500 g alebo 3 ks"><span class="hint">Nechaj prázdne, ak je toho dosť.</span></label>
+  <label class="sw"><input type="checkbox" id="zsoon"><span>Treba minúť čo najskôr</span></label>
+  <div class="drow"><button type="button" class="sec" data-act="close">Zrušiť</button><button class="pri">Uložiť</button></div>
+  <button type="button" class="danger" id="zdel">Už to nemáme</button>
+</form></dialog>
+
+<dialog id="adlg" aria-labelledby="aname"><form id="aform" class="dform">
+  <h2 id="aname">Zaradiť do plánu</h2>
+  <p class="mute" id="arec"></p>
+  <label class="field">Deň, keď sa bude variť<select class="in" id="aday"></select></label>
+  <label class="field">Jedlo<select class="in" id="aslot"></select></label>
+  <label class="field">Na koľko dní<select class="in" id="adays"></select></label>
+  <p class="mute small" id="anote"></p>
+  <div class="drow"><button type="button" class="sec" data-act="close">Zrušiť</button><button class="pri">Zaradiť</button></div>
+</form></dialog>
+
+<dialog id="odlg" class="sheet" aria-labelledby="oname"><form id="oform" class="dform" autocomplete="off">
+  <div class="shead"><h2 id="oname">Vlastný recept</h2><button type="button" class="x" data-act="close" aria-label="Zavrieť"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="field">Názov<input class="in" id="ot" maxlength="80" required></label>
+  <fieldset class="field"><legend>Hodí sa na</legend><div class="chips">
+    <input type="checkbox" id="osR" value="R"><label for="osR">Raňajky</label>
+    <input type="checkbox" id="osD" value="D"><label for="osD">Desiata, olovrant</label>
+    <input type="checkbox" id="osO" value="O"><label for="osO">Obed</label>
+    <input type="checkbox" id="osV" value="V"><label for="osV">Večera</label>
+  </div></fieldset>
+  <div class="three">
+    <label class="field">Porcií<input class="in" id="op" type="number" inputmode="numeric" min="1" max="20" value="4" required></label>
+    <label class="field">Minút<input class="in" id="om" type="number" inputmode="numeric" min="1" max="600" value="30" required></label>
+    <label class="field">Vydrží<select class="in" id="ok"><option value="2">2 dni</option><option value="3">3 dni</option></select></label>
+  </div>
+  <label class="field">Suroviny, každá na nový riadok<textarea class="in ta" id="oi" rows="7" placeholder="500 g kuracích pŕs&#10;2 cibule&#10;1 PL oleja" required></textarea></label>
+  <div id="oprev" class="oprev" role="status"></div>
+  <label class="field">Postup, každý krok na nový riadok<textarea class="in ta" id="os" rows="6"></textarea></label>
+  <div class="drow"><button type="button" class="sec" data-act="close">Zrušiť</button><button class="pri">Uložiť recept</button></div>
+  <button type="button" class="danger" id="odel" hidden>Zmazať recept</button>
+</form></dialog>
+
+<div id="toast" class="toast" role="status" hidden><span id="ttext"></span><button id="tbtn" hidden></button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

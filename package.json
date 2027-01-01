@@ -1,9 +1,11 @@
 {
   "name": "rodinny-rozpocet",
   "private": true,
+  "type": "module",
   "description": "Rodinný rozpočet – PWA s Firebase",
   "scripts": {
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "test": "node --test tools/test-jedalnicek.mjs"
   },
   "devDependencies": {
     "@fontsource/figtree": "5.3.1",
